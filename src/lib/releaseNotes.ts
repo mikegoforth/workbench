@@ -31,6 +31,10 @@ export const RELEASES: Release[] = [
         kind: "changed",
         text: "A new icon: a dashboard of project tiles with a green status light, in the Dock or taskbar, the top bar and the browser tab.",
       },
+      {
+        kind: "fixed",
+        text: "The Ports page now shows your listening ports. In 0.1.4 it showed the Containers page instead.",
+      },
     ],
   },
   {

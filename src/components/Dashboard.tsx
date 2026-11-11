@@ -659,6 +659,7 @@ export default function Dashboard() {
         break;
       case "ports":
         content = <PortsView ctx={ctx} />;
+        break;
       case "containers":
         content = <ContainersView ctx={ctx} />;
         break;
