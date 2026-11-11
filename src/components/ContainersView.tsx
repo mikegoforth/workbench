@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Container, Copy, FolderGit2, LoaderCircle, PackageOpen, Play, RefreshCw, RotateCw, ScrollText, Square, Trash2 } from "lucide-react";
-import { ageShort, plural, timeAgo } from "@/lib/format";
+import { ageShort, formatBytes, plural, timeAgo } from "@/lib/format";
 import type { Tone } from "@/lib/status";
 import type { ContainerGroup, ContainerRow, ContainersList, ContainersUsage, ContainerStackGroup } from "@/lib/types";
 import { DockerNotice, serviceState } from "./Docker";
@@ -42,17 +42,6 @@ function rowState(r: ContainerRow): { label: string; tone: Tone; when: string | 
   const tone: Tone = r.problem ? "bad" : st.up ? st.tone : "neutral";
   const when = st.up ? null : r.finishedAt ? timeAgo(r.finishedAt) : r.state === "created" ? "never started" : null;
   return { label: st.label, tone, when };
-}
-
-function formatBytes(n: number): string {
-  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
 const stackKey = (project: string | null, s: ContainerStackGroup) => `${project ?? ""}\0${s.name ?? ""}\0${s.dir ?? ""}`;

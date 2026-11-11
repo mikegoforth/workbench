@@ -24,6 +24,14 @@ export const RELEASES: Release[] = [
     version: "0.1.5",
     changes: [
       {
+        kind: "new",
+        text: "Running has five views. Map shows what runs on your computer and what runs in Docker for each project, how its containers depend on each other, and every port they take, flagging ports open beyond your computer. Cards, Monitor (CPU and memory over time), Inspector (one process or container explained) and Logs (every stream side by side) are a click away.",
+      },
+      {
+        kind: "new",
+        text: "When a container fails, Running says why in plain words, for example that it ran out of memory and Docker stopped it, with its memory limit when the compose file sets one.",
+      },
+      {
         kind: "changed",
         text: "The app now calls itself Workbench, with a capital W, in its window title, setup, dialogs and messages.",
       },

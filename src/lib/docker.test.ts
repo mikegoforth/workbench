@@ -714,6 +714,68 @@ describe("problemKinds", () => {
   });
 });
 
+describe("parseBytes", () => {
+  it.each([
+    [536870912, 536870912],
+    ["536870912", 536870912],
+    ["512m", 512 * 1024 ** 2],
+    ["512M", 512 * 1024 ** 2],
+    ["512mb", 512 * 1024 ** 2],
+    ["1.5g", 1.5 * 1024 ** 3],
+    ["2GB", 2 * 1024 ** 3],
+    ["64k", 64 * 1024],
+    ["100b", 100],
+  ])("reads %j", async (value, bytes) => {
+    const { parseBytes } = await load();
+    expect(parseBytes(value)).toBe(bytes);
+  });
+
+  it.each([null, undefined, "", "lots", "-5m", "5t", 0, -1, Number.NaN, {}])("refuses %j", async (value) => {
+    const { parseBytes } = await load();
+    expect(parseBytes(value)).toBeNull();
+  });
+});
+
+describe("readServiceInfo", () => {
+  it("reads depends_on in either form, dropping unknown services and itself", async () => {
+    const { readServiceInfo } = await load();
+    expect(
+      readServiceInfo({
+        web: { depends_on: ["db", "nope", "web"] },
+        api: { depends_on: { db: { condition: "service_healthy" }, ghost: {} } },
+        db: {},
+      })
+    ).toEqual({
+      web: { dependsOn: ["db"], memoryLimit: null },
+      api: { dependsOn: ["db"], memoryLimit: null },
+      db: { dependsOn: [], memoryLimit: null },
+    });
+  });
+
+  it("prefers mem_limit over deploy limits", async () => {
+    const { readServiceInfo } = await load();
+    expect(readServiceInfo({ a: { mem_limit: "1g", deploy: { resources: { limits: { memory: "2g" } } } } }).a.memoryLimit).toBe(1024 ** 3);
+  });
+});
+
+describe("exposedPorts", () => {
+  it("lists ports published beyond loopback, once each, in order", async () => {
+    const { exposedPorts } = await load();
+    expect(
+      exposedPorts({
+        bindings: [
+          { address: "::", port: 9001 },
+          { address: "0.0.0.0", port: 9001 },
+          { address: "192.168.1.5", port: 8080 },
+          { address: "127.0.0.1", port: 3000 },
+          { address: "::1", port: 3001 },
+        ],
+      })
+    ).toEqual([8080, 9001]);
+    expect(exposedPorts({})).toEqual([]);
+  });
+});
+
 describe("composeConfig", () => {
   let dir: string;
   beforeEach(() => {
@@ -732,6 +794,7 @@ describe("composeConfig", () => {
       mtimeMs: fs.statSync(path.join(dir, "compose.yaml")).mtimeMs,
       name: "shop",
       services: ["web", "db"],
+      serviceInfo: { web: { dependsOn: [], memoryLimit: null }, db: { dependsOn: [], memoryLimit: null } },
       buildsDir: true,
       error: null,
       at: NOW.getTime(),
@@ -875,6 +938,44 @@ describe("projectStacks", () => {
     expect((await projectStacks(project, projectDir, snap([])))[0].files).toEqual(["compose.yml"]);
   });
 
+  it("gives each service its depends_on, memory limit and exposed ports", async () => {
+    write("compose.yaml");
+    exec.mockImplementation((_cmd, args) =>
+      args[0] === "compose"
+        ? ok(
+            JSON.stringify({
+              name: project,
+              services: {
+                worker: { depends_on: { clickhouse: { condition: "service_healthy" }, minio: {} }, mem_limit: "536870912" },
+                clickhouse: { deploy: { resources: { limits: { memory: "2g" } } } },
+                minio: {},
+              },
+            })
+          )
+        : fail({}, "unexpected")
+    );
+    const minio = container({
+      id: "m",
+      name: `${project}-minio-1`,
+      stack: project,
+      service: "minio",
+      workingDir: projectDir,
+      project,
+      ports: [9000, 9001],
+      bindings: [
+        { address: "0.0.0.0", port: 9000 },
+        { address: "::", port: 9000 },
+        { address: "127.0.0.1", port: 9001 },
+      ],
+    });
+    const { projectStacks } = await load();
+    const [stack] = await projectStacks(project, projectDir, snap([minio]));
+    const byName = new Map(stack.services.map((s) => [s.name, s]));
+    expect(byName.get("worker")).toMatchObject({ container: null, dependsOn: ["clickhouse", "minio"], memoryLimit: 512 * 1024 ** 2 });
+    expect(byName.get("clickhouse")).toMatchObject({ dependsOn: [], memoryLimit: 2 * 1024 ** 3 });
+    expect(byName.get("minio")).toMatchObject({ ports: [9000, 9001], exposedPorts: [9000], dependsOn: [], memoryLimit: null });
+  });
+
   it("matches running containers to their compose files' stacks", async () => {
     write("compose.yaml");
     composeByDir({ [project]: ["web", "db", "worker"] });
@@ -897,6 +998,7 @@ describe("projectStacks", () => {
       {
         name: "web",
         container: `${project}-web-1`,
+        containerId: "w",
         state: "running",
         health: "healthy",
         exitCode: null,
@@ -904,12 +1006,16 @@ describe("projectStacks", () => {
         startedAt: web.startedAt,
         finishedAt: null,
         ports: [3000],
+        exposedPorts: [],
         image: "app:dev",
+        dependsOn: [],
+        memoryLimit: null,
       },
       expect.objectContaining({ name: "db", container: `${project}-db-1`, state: "exited", exitCode: 0 }),
       {
         name: "worker",
         container: null,
+        containerId: null,
         state: "not created",
         health: null,
         exitCode: null,
@@ -917,7 +1023,10 @@ describe("projectStacks", () => {
         startedAt: null,
         finishedAt: null,
         ports: [],
+        exposedPorts: [],
         image: null,
+        dependsOn: [],
+        memoryLimit: null,
       },
     ]);
   });

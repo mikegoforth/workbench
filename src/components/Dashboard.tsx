@@ -26,7 +26,7 @@ import UpdateBanner from "./UpdateBanner";
 import { queryRows, type ChipId, type Sort, type SortKey } from "./projectQuery";
 import ProjectsView from "./ProjectsView";
 import PortsView from "./PortsView";
-import ServersView from "./ServersView";
+import RunningView from "./running/RunningView";
 import SideNav from "./SideNav";
 import TodosView from "./TodosView";
 import { usePreferences } from "./usePreferences";
@@ -655,7 +655,7 @@ export default function Dashboard() {
         );
         break;
       case "servers":
-        content = <ServersView ctx={ctx} items={derived.servers} />;
+        content = <RunningView ctx={ctx} items={derived.servers} />;
         break;
       case "ports":
         content = <PortsView ctx={ctx} />;

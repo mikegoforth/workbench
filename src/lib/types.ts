@@ -62,6 +62,8 @@ export interface DevService {
   name: string;
   /** Container name; null when the service has no container yet. */
   container: string | null;
+  /** Full container id (what CPU and memory samples are keyed by); null with no container. */
+  containerId: string | null;
   /** Docker container state ("running", "exited", "restarting"…) or "not created". */
   state: string;
   /** The container's health check, if it has one. */
@@ -74,7 +76,13 @@ export interface DevService {
   finishedAt: string | null;
   /** Host ports published by this service. */
   ports: number[];
+  /** The ones of `ports` published beyond this machine (all interfaces or a non-loopback address). */
+  exposedPorts: number[];
   image: string | null;
+  /** Services of the same stack it depends on (compose `depends_on`); empty when none or unknown. */
+  dependsOn: string[];
+  /** Memory limit set in the compose file (`mem_limit` or `deploy.resources.limits.memory`), in bytes; null if none. */
+  memoryLimit: number | null;
 }
 
 /** A compose project (stack) that belongs to a workbench project. */
