@@ -33,6 +33,10 @@ export const RELEASES: Release[] = [
       },
       {
         kind: "changed",
+        text: "The Dashboard is easier to scan: projects, CI and uncommitted work summed up along the top, what needs you in the main column, and recent activity, grouped by day, on the right.",
+      },
+      {
+        kind: "changed",
         text: "The app now calls itself Workbench, with a capital W, in its window title, setup, dialogs and messages.",
       },
       {

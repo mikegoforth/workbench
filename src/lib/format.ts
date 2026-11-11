@@ -38,3 +38,19 @@ export function formatBytes(n: number): string {
   }
   return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
+
+export type DayBucket = "Today" | "Yesterday" | "This week" | "Earlier";
+
+/** Which calendar day group a date falls in, in local time: today, yesterday, the 7 days before, or earlier. */
+export function dayBucket(dateStr: string, now: number = Date.now()): DayBucket {
+  const startOf = (t: number) => {
+    const d = new Date(t);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+  const days = Math.round((startOf(now) - startOf(Date.parse(dateStr))) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return "This week";
+  return "Earlier";
+}

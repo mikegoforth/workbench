@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ageShort, plural, timeAgo } from "./format";
+import { ageShort, dayBucket, plural, timeAgo } from "./format";
 
 const NOW = new Date("2026-11-09T12:00:00Z");
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
@@ -51,5 +51,28 @@ describe("plural", () => {
     expect(plural(0, "file")).toBe("0 files");
     expect(plural(1, "file")).toBe("1 file");
     expect(plural(2, "file")).toBe("2 files");
+  });
+});
+
+describe("dayBucket", () => {
+  // Local times, so the groups don't depend on the machine's time zone.
+  const now = new Date(2026, 10, 11, 15, 0).getTime();
+  const at = (day: number, hour: number) => new Date(2026, 10, day, hour, 30).toISOString();
+
+  it.each([
+    [at(11, 0), "Today"],
+    [at(11, 14), "Today"],
+    [at(10, 23), "Yesterday"],
+    [at(10, 0), "Yesterday"],
+    [at(9, 12), "This week"],
+    [at(5, 12), "This week"],
+    [at(4, 12), "Earlier"],
+    [new Date(2026, 6, 1).toISOString(), "Earlier"],
+  ])("%s → %s", (date, bucket) => {
+    expect(dayBucket(date, now)).toBe(bucket);
+  });
+
+  it("counts a time slightly in the future as today", () => {
+    expect(dayBucket(at(11, 16), now)).toBe("Today");
   });
 });

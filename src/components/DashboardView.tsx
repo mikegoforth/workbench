@@ -1,10 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment } from "react";
 import {
   ArrowRight,
   CircleCheck,
-  EyeOff,
   FileDiff,
   FolderGit2,
   GitCommitHorizontal,
@@ -16,9 +15,9 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
-import { ageShort, timeAgo } from "@/lib/format";
+import { ageShort, dayBucket, timeAgo, type DayBucket } from "@/lib/format";
 import { changedCount } from "@/lib/status";
-import { Button, Count, EmptyState, PageBody, Panel, PropertyList, ReasonBadge, StatusIcon, TextButton, TitleBar } from "./ui";
+import { Button, EmptyState, PageBody, Panel, PropertyList, ReasonBadge, StatusIcon, TextButton, TitleBar } from "./ui";
 import type { Counts, Ctx, Item, View } from "./model";
 import { ReasonActions } from "./AttentionView";
 import { Serving, useServer } from "./ServersView";
@@ -53,62 +52,40 @@ function ServerLine({ item, ctx }: { item: Item; ctx: Ctx }) {
   );
 }
 
-function ResourceRow({ icon: Icon, label, count, tone, onClick }: { icon: LucideIcon; label: string; count: number; tone?: "ok" | "warn" | "info"; onClick: () => void }) {
+/** CI across the visible GitHub repos: how many pass, fail or are still running. */
+function ciTally(items: Item[], ctx: Ctx) {
+  const tally = { pass: 0, fail: 0, running: 0, repos: 0 };
+  for (const i of items) {
+    const g = ctx.overview?.entries[i.project.name]?.github;
+    if (!g) continue;
+    tally.repos++;
+    if (g.ci === "SUCCESS") tally.pass++;
+    else if (g.ci === "FAILURE" || g.ci === "ERROR") tally.fail++;
+    else if (g.ci === "PENDING" || g.ci === "EXPECTED") tally.running++;
+  }
+  return tally;
+}
+
+type StatTone = "ok" | "warn" | "bad" | undefined;
+const STAT_VALUE: Record<NonNullable<StatTone>, string> = { ok: "text-ok", warn: "text-warn", bad: "text-bad" };
+
+/** One figure in the summary strip; the whole cell is the link to its page. */
+function Stat({ icon: Icon, label, value, detail, tone, onClick }: { icon: LucideIcon; label: string; value: string; detail?: string; tone?: StatTone; onClick: () => void }) {
   return (
-    <li>
-      <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-5 py-3 text-left text-[13.5px] hover:bg-hover">
-        <Icon aria-hidden size={17} strokeWidth={2} className="shrink-0 text-fg-3" />
-        <span className="flex-1 text-brand-text">{label}</span>
-        <Count tone={count && tone ? tone : "neutral"}>{count}</Count>
+    <li className="min-w-0">
+      <button type="button" onClick={onClick} className="flex h-full w-full flex-col gap-1 px-3 py-3.5 text-left hover:bg-hover sm:px-5">
+        <span className="flex items-center gap-2 text-[12.5px] text-fg-2">
+          <Icon aria-hidden size={15} strokeWidth={2} className="shrink-0 text-fg-3" />
+          {label}
+        </span>
+        <span className={`text-[24px] leading-tight font-normal tabular-nums ${tone ? STAT_VALUE[tone] : "text-fg"}`}>{value}</span>
+        {detail && <span className="truncate text-[12px] text-fg-2">{detail}</span>}
       </button>
     </li>
   );
 }
 
-function CiSummary({ items, ctx }: { items: Item[]; ctx: Ctx }) {
-  const entries = items.map((i) => ctx.overview?.entries[i.project.name]?.github).filter((g) => !!g);
-  const tally = { pass: 0, fail: 0, running: 0, none: 0 };
-  for (const g of entries) {
-    if (g.ci === "SUCCESS") tally.pass++;
-    else if (g.ci === "FAILURE" || g.ci === "ERROR") tally.fail++;
-    else if (g.ci === "PENDING" || g.ci === "EXPECTED") tally.running++;
-    else tally.none++;
-  }
-  const total = entries.length;
-  const seg: { key: keyof typeof tally; label: string; color: string }[] = [
-    { key: "fail", label: "Failing", color: "bg-bad-dot" },
-    { key: "running", label: "In progress", color: "bg-warn-dot" },
-    { key: "pass", label: "Passing", color: "bg-ok-dot" },
-    { key: "none", label: "No checks", color: "bg-line-strong" },
-  ];
-  if (!ctx.overview) return <p className="text-[13px] text-fg-3">Asking GitHub…</p>;
-  if (ctx.overview.githubError) return <p className="text-[13px] text-warn">Unavailable: {ctx.overview.githubError}</p>;
-  if (total === 0) return <p className="text-[13px] text-fg-3">None of the visible projects are on GitHub.</p>;
-  return (
-    <div>
-      <p className="text-[13px] text-fg-2">
-        <span className="text-[26px] leading-none font-normal text-fg tabular-nums">{tally.pass}</span> of {total} GitHub repos passing
-      </p>
-      <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-hover" role="img" aria-label={seg.map((s) => `${tally[s.key]} ${s.label.toLowerCase()}`).join(", ")}>
-        {seg.map((s) => (tally[s.key] ? <span key={s.key} className={s.color} style={{ width: `${(tally[s.key] / total) * 100}%` }} /> : null))}
-      </div>
-      <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12.5px] text-fg-2">
-        {seg.map((s) => (
-          <li key={s.key} className="flex items-center gap-2">
-            <span aria-hidden className={`size-2.5 rounded-sm ${s.color}`} />
-            {s.label}
-            <span className="ml-auto text-fg tabular-nums">{tally[s.key]}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** One masonry tile. */
-function Tile({ children }: { children: ReactNode }) {
-  return <div className="mb-6 break-inside-avoid">{children}</div>;
-}
+const BUCKETS: DayBucket[] = ["Today", "Yesterday", "This week", "Earlier"];
 
 export default function DashboardView({ ctx, counts, visible, attention, servers }: { ctx: Ctx; counts: Counts; visible: Item[]; attention: Item[]; servers: Item[] }) {
   const { actions: a } = ctx;
@@ -117,10 +94,20 @@ export default function DashboardView({ ctx, counts, visible, attention, servers
   const recent = visible
     .filter((i) => i.project.lastCommitDate)
     .sort((x, y) => Date.parse(y.project.lastCommitDate!) - Date.parse(x.project.lastCommitDate!))
-    .slice(0, 6);
+    .slice(0, 10);
+  const byDay = BUCKETS.map((bucket) => ({ bucket, items: recent.filter((i) => dayBucket(i.project.lastCommitDate!) === bucket) })).filter((g) => g.items.length);
   const todos = visible.flatMap(({ project: p }) => (p.todos ?? []).filter((t) => !t.done).map((t) => ({ todo: t, project: p.name })));
   const filesChanged = visible.reduce((n, i) => n + changedCount(i.project), 0);
   const total = ctx.items.length;
+  const ci = ciTally(visible, ctx);
+  const ciValue = !ctx.overview ? "…" : ctx.overview.githubError ? "—" : ci.repos ? `${ci.pass} of ${ci.repos}` : "—";
+  const ciDetail = !ctx.overview
+    ? "Asking GitHub…"
+    : ctx.overview.githubError
+      ? "GitHub unavailable"
+      : ci.repos
+        ? [ci.fail && `${ci.fail} failing`, ci.running && `${ci.running} running`].filter(Boolean).join(" · ") || "all passing"
+        : "no GitHub repos";
 
   return (
     <>
@@ -133,8 +120,17 @@ export default function DashboardView({ ctx, counts, visible, attention, servers
         }
       />
       <PageBody>
-        <div className="columns-1 gap-6 lg:columns-2 xl:columns-3">
-          <Tile>
+        <section aria-label="Summary" className="mb-6 overflow-hidden rounded-lg border border-line bg-surface">
+          {/* Only figures with no panel below; the panels carry their own counts. The 1px gap over the line color draws the dividers. */}
+          <ul className="grid grid-cols-3 gap-px bg-line [&>li]:bg-surface">
+            <Stat icon={FolderGit2} label="Projects" value={String(counts.projects)} detail={counts.hidden ? `${counts.hidden} hidden` : "none hidden"} onClick={go("projects")} />
+            <Stat icon={ShieldCheck} label="CI passing" value={ciValue} detail={ciDetail} tone={ci.fail ? "bad" : undefined} onClick={go("projects")} />
+            <Stat icon={FileDiff} label="Uncommitted" value={String(counts.changes)} detail={counts.changes ? `${filesChanged} files changed` : "all committed"} onClick={go("projects")} />
+          </ul>
+        </section>
+
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
             <Panel
               id="dash-attention"
               title="Needs attention"
@@ -173,9 +169,7 @@ export default function DashboardView({ ctx, counts, visible, attention, servers
                 </ul>
               )}
             </Panel>
-          </Tile>
 
-          <Tile>
             <Panel
               id="dash-servers"
               title="Running"
@@ -197,58 +191,7 @@ export default function DashboardView({ ctx, counts, visible, attention, servers
                 </ul>
               )}
             </Panel>
-          </Tile>
 
-          <Tile>
-            <Panel id="dash-resources" title="Resources" icon={FolderGit2} bodyClassName="">
-              <ul className="divide-y divide-line">
-                <ResourceRow icon={FolderGit2} label="Projects" count={counts.projects} onClick={go("projects")} />
-                <ResourceRow icon={Server} label="Running projects" count={counts.servers} tone="ok" onClick={go("servers")} />
-                <ResourceRow icon={TriangleAlert} label="Needing attention" count={counts.attention} tone="warn" onClick={go("attention")} />
-                <ResourceRow icon={FileDiff} label="With uncommitted changes" count={counts.changes} onClick={go("projects")} />
-                <ResourceRow icon={ListTodo} label="Open todos" count={counts.todos} tone="info" onClick={go("todos")} />
-                <ResourceRow icon={EyeOff} label="Hidden" count={counts.hidden} onClick={go("hidden")} />
-              </ul>
-            </Panel>
-          </Tile>
-
-          <Tile>
-            <Panel
-              id="dash-activity"
-              title="Recent activity"
-              icon={GitCommitHorizontal}
-              bodyClassName=""
-              footer={<GoTo label="View activity" onClick={go("activity")} />}
-            >
-              {recent.length === 0 ? (
-                <EmptyState icon={GitCommitHorizontal} title="No commits yet" />
-              ) : (
-                <ul className="divide-y divide-line">
-                  {recent.map(({ project: p }) => (
-                    <li key={p.name} className="px-5 py-3">
-                      <div className="flex items-baseline gap-3">
-                        <ProjectLink name={p.name} onOpen={a.open} />
-                        <span className="ml-auto shrink-0 text-[12px] text-fg-3 tabular-nums" title={timeAgo(p.lastCommitDate!)}>
-                          {ageShort(p.lastCommitDate!)}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 truncate text-[12.5px] text-fg-2" title={p.lastCommitMessage}>
-                        {p.lastCommitMessage}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
-          </Tile>
-
-          <Tile>
-            <Panel id="dash-ci" title="CI status" icon={ShieldCheck} footer={<GoTo label="Go to Projects" onClick={go("projects")} />}>
-              <CiSummary items={visible} ctx={ctx} />
-            </Panel>
-          </Tile>
-
-          <Tile>
             <Panel
               id="dash-todos"
               title="Open todos"
@@ -286,10 +229,40 @@ export default function DashboardView({ ctx, counts, visible, attention, servers
                 </ul>
               )}
             </Panel>
-          </Tile>
+          </div>
 
-          <Tile>
-            <Panel id="dash-info" title="Workspace info" icon={Info} bodyClassName="" footer={<GoTo label="Refresh all projects" onClick={a.rescan} />}>
+          <aside aria-label="Activity and workspace" className="flex min-w-0 flex-[1_1_300px] flex-col gap-6 lg:max-w-100">
+            <Panel id="dash-activity" title="Recent activity" icon={GitCommitHorizontal} bodyClassName="" footer={<GoTo label="View activity" onClick={go("activity")} />}>
+              {byDay.length === 0 ? (
+                <EmptyState icon={GitCommitHorizontal} title="No commits yet" />
+              ) : (
+                <div className="pb-1">
+                  {byDay.map(({ bucket, items }) => (
+                    <Fragment key={bucket}>
+                      <h3 className="px-5 pt-3.5 pb-1 text-[11px] font-medium tracking-[0.06em] text-fg-3 uppercase">{bucket}</h3>
+                      <ul>
+                        {items.map(({ project: p }) => (
+                          <li key={p.name} className="px-5 py-2">
+                            <div className="flex items-baseline gap-3">
+                              <ProjectLink name={p.name} onOpen={a.open} />
+                              <span className="ml-auto shrink-0 text-[12px] text-fg-3 tabular-nums" title={timeAgo(p.lastCommitDate!)}>
+                                {ageShort(p.lastCommitDate!)}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-[12.5px] text-fg-2" title={p.lastCommitMessage}>
+                              {p.lastCommitMessage}
+                            </p>
+                            {p.lastCommitAuthor && <p className="truncate text-[12px] text-fg-3">{p.lastCommitAuthor}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    </Fragment>
+                  ))}
+                </div>
+              )}
+            </Panel>
+
+            <Panel id="dash-info" title="Workspace" icon={Info} bodyClassName="">
               <PropertyList
                 rows={[
                   {
@@ -301,14 +274,12 @@ export default function DashboardView({ ctx, counts, visible, attention, servers
                       </span>
                     ),
                   },
-                  { label: "Projects", value: `${total} (${counts.projects} shown, ${counts.hidden} hidden)` },
-                  { label: "Git repositories", value: ctx.items.filter((i) => i.project.isGitRepo).length },
-                  { label: "Files changed", value: `${filesChanged} across ${counts.changes} projects` },
+                  { label: "Git repositories", value: `${ctx.items.filter((i) => i.project.isGitRepo).length} of ${total} folders` },
                   { label: "Last scan", value: ctx.scanning ? "Scanning…" : ctx.scannedAt ? timeAgo(ctx.scannedAt) : "—" },
                 ]}
               />
             </Panel>
-          </Tile>
+          </aside>
         </div>
       </PageBody>
     </>

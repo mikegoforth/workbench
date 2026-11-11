@@ -2,7 +2,7 @@
 
 ## Pages
 
-- **Dashboard**: what needs attention, what's running, CI across your GitHub repos, recent activity, open todos.
+- **Dashboard**: a summary along the top (projects, CI passing, uncommitted work), then what needs attention, what's running and open todos, with recent activity grouped by day and workspace details on the right.
 - **Projects**: one table of every project, with status, branch, ahead/behind, uncommitted changes, CI and issues. You can filter, sort and hide projects.
 - **Running**: everything running for any project, including compose stacks started outside Workbench, in five views. **Map** (the default) shows each project's processes on this computer beside its containers, with arrows for compose `depends_on`, failures explained in plain words, and every localhost port they hold, flagging ones reachable from your network. **Cards** is one card per project; **Monitor** charts CPU and memory while the page is open; **Inspector** explains one process or container; **Logs** shows every stream side by side and lines up the latest error across them. Stop or restart from here.
 - **Containers**: every Docker container on this computer, grouped by project and compose stack, with health, published ports, uptime, and CPU and memory (sampled every 20 seconds). Problems (unhealthy, restarting, recently exited with an error) come first. Start, Stop or Restart a project's stacks, or open its Logs tab. Containers that belong to no project are listed under Other containers; you can Stop or Remove those one at a time after confirming (Remove keeps volumes), or copy a `docker logs` command for them.
