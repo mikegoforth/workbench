@@ -592,7 +592,7 @@ export default function Dashboard() {
     });
 
   // Setup takes the whole window: on first run, when something required has gone
-  // missing since, or when opened from Settings → Setup.
+  // missing since, or when opened from the account menu (Setup).
   // Tool checks that aren't passing; the Setup nav item only shows when there are some.
   const setupIssues = requirements?.requirements.filter((r) => !r.ok).length ?? 0;
   const reviewCount = prs.data ? listCount(prs.data.review) : undefined;
@@ -764,6 +764,10 @@ export default function Dashboard() {
         scanning={loading}
         projectsDir={folderLabel}
         onRescan={rescan}
+        view={route.view}
+        hiddenCount={firstScan ? undefined : derived.counts.hidden}
+        setupIssues={setupIssues}
+        onGo={go}
       />
       <div className="flex min-h-0 flex-1">
         <SideNav
@@ -771,7 +775,6 @@ export default function Dashboard() {
           view={route.view}
           counts={derived.counts}
           counting={firstScan}
-          setupIssues={setupIssues}
           reviewCount={reviewCount}
           ciCount={ciCount}
           collapsed={navCollapsed}
@@ -781,7 +784,7 @@ export default function Dashboard() {
         {drawerOpen && (
           <div className="fixed inset-x-0 top-14 bottom-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} aria-hidden />
-            <SideNav className="relative h-full shadow-pop" view={route.view} counts={derived.counts} counting={firstScan} setupIssues={setupIssues} reviewCount={reviewCount} ciCount={ciCount} collapsed={false} onGo={go} />
+            <SideNav className="relative h-full shadow-pop" view={route.view} counts={derived.counts} counting={firstScan} reviewCount={reviewCount} ciCount={ciCount} collapsed={false} onGo={go} />
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">

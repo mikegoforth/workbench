@@ -5,17 +5,13 @@ import {
   ChevronsRight,
   Container,
   EthernetPort,
-  EyeOff,
-  FolderCog,
   FolderGit2,
   GitCommitHorizontal,
   GitPullRequest,
   LayoutDashboard,
-  ListChecks,
   ListTodo,
   Server,
   ShieldCheck,
-  SlidersHorizontal,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -40,7 +36,6 @@ export default function SideNav({
   view,
   counts,
   counting = false,
-  setupIssues = 0,
   reviewCount,
   ciCount,
   collapsed,
@@ -53,13 +48,6 @@ export default function SideNav({
   counts: Counts;
   /** The first scan is still running: counts aren't known yet. */
   counting?: boolean;
-  /**
-   * Tool checks that aren't passing (optional ones included). Setup is only
-   * listed when there's something to fix there, or while it's open; it's
-   * always reachable from search, and it takes over by itself at launch if a
-   * required tool goes missing.
-   */
-  setupIssues?: number;
   /** Open PRs waiting on your review; undefined until GitHub has answered (or when it can't). */
   reviewCount?: number;
   /** Failing CI rows (branches and your PRs); undefined until GitHub has answered (or when it can't). */
@@ -90,15 +78,7 @@ export default function SideNav({
         { view: "todos", icon: ListTodo, count: counts.todos, tone: "info" },
       ],
     },
-    {
-      title: "Settings",
-      items: [
-        { view: "preferences", icon: SlidersHorizontal },
-        { view: "folder", icon: FolderCog },
-        { view: "hidden", icon: EyeOff, count: counts.hidden },
-        ...(setupIssues > 0 || view === "setup" ? [{ view: "setup" as const, icon: ListChecks, count: setupIssues || undefined, tone: "warn" as const }] : []),
-      ],
-    },
+    // Settings (preferences, projects folder, hidden projects, setup) live in the top bar's account menu.
   ];
 
   return (

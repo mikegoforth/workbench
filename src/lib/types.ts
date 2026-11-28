@@ -353,6 +353,19 @@ export interface PullRequests {
 
 export type PullRequestsErrorReason = "missing" | "signed-out" | "rate-limited" | "failed";
 
+// ---- Account (/api/account) ----
+
+/** Who's using Workbench, for the account menu. */
+export interface Account {
+  /** github: the account gh is signed in to. git: gh isn't signed in; git's user.name. none: neither is set. */
+  source: "github" | "git" | "none";
+  /** GitHub username. */
+  login: string | null;
+  name: string | null;
+  /** GitHub's avatar image (https://avatars.githubusercontent.com/…), when signed in. */
+  avatarUrl: string | null;
+}
+
 // ---- CI (/api/ci) ----
 
 /** A check that isn't passing. Passing, skipped and neutral checks are only counted. */

@@ -16,7 +16,7 @@
   - Dev environment: Start/Stop, setup checks, every compose stack with per-stack Start/Stop/Restart, and package.json scripts.
   - Logs: merged output from the project's containers.
   - History, GitHub and README tabs.
-- **Settings**: preferences, projects folder, hidden projects, and setup (rerun it any time).
+- **Account menu** (your avatar, top right): the GitHub account `gh` is signed in to, and the settings: Preferences, Color theme, Projects folder, Hidden projects, and Setup when a tool needs fixing (a dot on the avatar says so). Setup is also in search, and you can rerun it any time.
 
 ## Keyboard
 
@@ -30,7 +30,7 @@
 
 ## Preferences
 
-**Settings → Preferences** sets:
+**Preferences** (in the account menu) sets:
 
 - **Editor**: where Open in …, the `O` key and changed files open a project. VS Code by default; or Cursor, Zed, Windsurf, Sublime Text, IntelliJ IDEA or WebStorm. Only editors found on this computer are listed (press **Check again** after installing one).
 - **Terminal**: what the `T` key and Open in Terminal open, in the project's folder. macOS: Terminal (default), iTerm2, Warp or Ghostty. Linux: Automatic (default: `$TERMINAL`, else the first terminal found), or one you pick, such as GNOME Terminal, Konsole or kitty. Windows: Windows Terminal (default; a Command Prompt if it isn't installed) or Command Prompt.
@@ -41,7 +41,7 @@ The editor, terminal and rescan interval are saved in `settings.json` as names f
 
 ## Color themes
 
-The palette button at the right of the top bar (or **Change theme** in Preferences) opens the theme picker: **Light**, **Paper** (warm, low-glare), **Dark**, **Dimmed** (soft slate), **High contrast light** and **High contrast dark**, or **Follow system** (Light or Dark, as the system is set). Arrow keys preview each theme across the whole app; `Enter` or a click keeps it and `Esc` puts the previous one back. The choice is remembered on this computer.
+**Color theme** in the account menu (or **Change theme** in Preferences) opens the theme picker: **Light**, **Paper** (warm, low-glare), **Dark**, **Dimmed** (soft slate), **High contrast light** and **High contrast dark**, or **Follow system** (Light or Dark, as the system is set). Arrow keys preview each theme across the whole app; `Enter` or a click keeps it and `Esc` puts the previous one back. The choice is remembered on this computer.
 
 ## What the actions do
 
@@ -56,7 +56,7 @@ The palette button at the right of the top bar (or **Change theme** in Preferenc
 
 Every folder directly inside it is a project. When you run Workbench from source, its own checkout is left out. The folder is, in order of precedence:
 
-1. The one chosen in setup or under **Settings → Projects folder**.
+1. The one chosen in setup or under **Projects folder** in the account menu.
 2. `WORKBENCH_PROJECTS_DIR`, if set (e.g. `WORKBENCH_PROJECTS_DIR=~/code npm run dev`).
 3. `~/Projects`.
 

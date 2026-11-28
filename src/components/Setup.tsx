@@ -11,7 +11,7 @@ const STEPS = ["Requirements", "Projects folder", "Finish"] as const;
 
 /**
  * First-run setup: check what's installed, choose the projects folder, then
- * open the dashboard. Also reachable later from Settings → Setup.
+ * open the dashboard. Also reachable later from the account menu (Setup) or search.
  */
 export default function Setup({
   requirements,
@@ -144,7 +144,7 @@ export default function Setup({
 
       {step === 2 && (
         <>
-          <p className="mb-3 text-[13.5px] text-fg-2">You&apos;re ready. You can change any of this later under Settings.</p>
+          <p className="mb-3 text-[13.5px] text-fg-2">You&apos;re ready. You can change any of this later from your avatar at the top right.</p>
           <Card>
             <PropertyList
               rows={[

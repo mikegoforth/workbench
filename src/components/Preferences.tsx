@@ -20,7 +20,7 @@ async function save(patch: Partial<Prefs>): Promise<PreferencesInfo> {
 }
 
 /**
- * Settings → Preferences: the editor and terminal workbench hands projects
+ * Preferences (in the account menu): the editor and terminal workbench hands projects
  * to, the color theme, and how often projects are rescanned. Each choice
  * saves as soon as it's made.
  */
