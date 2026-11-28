@@ -36,6 +36,14 @@ export const RELEASES: Release[] = [
         text: "When a container fails, Running says why in plain words, for example that it ran out of memory and Docker stopped it, with its memory limit when the compose file sets one.",
       },
       {
+        kind: "new",
+        text: "A CI page lists every check that isn't passing: on each project's checked-out branch, on each repo's default branch, and on your open pull requests. A failed GitHub Actions run shows its log right there, and Re-run failed starts just the failed jobs again. The Dashboard's Checks button takes you to it. Needs `gh auth login`.",
+      },
+      {
+        kind: "new",
+        text: "Your GitHub picture and username sit at the top right. Their menu holds the settings that were at the bottom of the sidebar: Preferences, Color theme, Projects folder, Hidden projects, and Setup when a tool needs fixing.",
+      },
+      {
         kind: "changed",
         text: "The Dashboard leads with what to do next: every open issue as one line with its one action (Pull, Rebase, Checks, Review, Logs, editor, terminal), failures first, then what's running and your open todos. It says when GitHub or a fetched branch may be out of date, and points out anything left running for days.",
       },
@@ -48,12 +56,24 @@ export const RELEASES: Release[] = [
         text: "A new icon: a dashboard of project tiles with a green status light, in the Dock or taskbar, the top bar and the browser tab.",
       },
       {
+        kind: "changed",
+        text: "A fresh look for buttons, tabs, menus, filters and badges, in every theme. Button tips also show when you reach a button with the keyboard, and a page's actions sit at the right end of its title bar.",
+      },
+      {
+        kind: "changed",
+        text: "The Matrix, Cyberpunk and Crypto themes are gone for now. If you were using one, Workbench switches to Light.",
+      },
+      {
         kind: "fixed",
         text: "A parked project now comes back as soon as its issues change. Before, if the same issues returned later, the old park kept hiding them.",
       },
       {
         kind: "fixed",
         text: "The Ports page now shows your listening ports. In 0.1.4 it showed the Containers page instead.",
+      },
+      {
+        kind: "security",
+        text: "Workbench's local API refuses any write that isn't JSON before it reaches a feature, so a website you visit can't send it commands even when Workbench runs from source.",
       },
     ],
   },
