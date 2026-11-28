@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareStrips, stripState } from "./attention";
+import { compareStrips, leftRunning, nextSteps, staleParks, stripState } from "./attention";
 import { projectStatus } from "./status";
 import type { ContainerProblem, OverviewEntry, ProjectInfo } from "./types";
 
@@ -65,9 +65,9 @@ describe("stripState", () => {
       false
     );
     expect(s).toMatchObject({ bay: "needs", paper: "hold" });
-    expect(s.reasons.map((r) => r.label)).toEqual(["2 reviews requested", "2 behind", "1 unpushed"]);
+    expect(s.reasons.map((r) => r.label)).toEqual(["2 reviews requested", "Diverged: 1 unpushed, 2 behind"]);
     expect(s.reasons[0].action).toMatchObject({ kind: "link", label: "Review" });
-    expect(s.reasons[1].action).toEqual({ kind: "pull" });
+    expect(s.reasons[1].action).toEqual({ kind: "rebase" });
     expect(projectStatus(s)).toMatchObject({ label: "Attention", tone: "warn" });
   });
 
@@ -109,5 +109,90 @@ describe("compareStrips", () => {
     const nogo = strip({ name: "nogo" }, "FAILURE");
     const sorted = [quietOld, hold, quietNew, nogo].sort(compareStrips).map((s) => s.project.name);
     expect(sorted).toEqual(["nogo", "hold", "quiet-new", "quiet-old"]);
+  });
+});
+
+describe("staleParks", () => {
+  const ci = entry({ ci: "FAILURE", ciUrl: "https://ci" });
+  const at = (p: ProjectInfo, e = ci) => ({ project: p, state: stripState(p, e, false) });
+
+  it("keeps a park while the issues are the ones that were parked", () => {
+    const parked = project({ parkedFingerprint: "ci:CI failing" });
+    expect(staleParks([at(parked)])).toEqual([]);
+  });
+
+  it("ends a park once the issues change", () => {
+    const behindToo = project({ parkedFingerprint: "ci:CI failing", aheadBehind: { ahead: 0, behind: 3 } });
+    expect(staleParks([at(behindToo)])).toEqual(["alpha"]);
+  });
+
+  it("ends a park once the issues clear, so their return isn't hidden", () => {
+    const fixed = project({ parkedFingerprint: "ci:CI failing" });
+    expect(staleParks([at(fixed, entry({ ci: "SUCCESS" }))])).toEqual(["alpha"]);
+  });
+
+  it("ignores projects that were never parked", () => {
+    expect(staleParks([at(project())])).toEqual([]);
+  });
+});
+
+describe("nextSteps", () => {
+  const item = (p: ProjectInfo, e?: OverviewEntry, problems: ContainerProblem[] = []) => ({ project: p, state: stripState(p, e, false, problems) });
+
+  it("lists one step per issue, failures first, then the most recently worked-on project", () => {
+    const old = item(project({ name: "old", lastCommitDate: "2026-01-01T00:00:00Z", aheadBehind: { ahead: 2, behind: 0 } }));
+    const fresh = item(project({ name: "fresh", lastCommitDate: "2026-11-01T00:00:00Z", aheadBehind: { ahead: 0, behind: 3 } }));
+    const failing = item(project({ name: "failing", lastCommitDate: "2025-01-01T00:00:00Z" }), entry({ ci: "FAILURE", ciUrl: "https://ci" }));
+    expect(nextSteps([old, fresh, failing]).map((s) => [s.project, s.reason, s.severity])).toEqual([
+      ["failing", "ci", "nogo"],
+      ["fresh", "behind", "hold"],
+      ["old", "ahead", "hold"],
+    ]);
+  });
+
+  it("gives each issue its action, or a hand-off when the reason has none", () => {
+    const p = project({
+      aheadBehind: { ahead: 1, behind: 2 },
+      files: [{ path: "a.ts", index: "U", workingDir: "U" }],
+    });
+    const steps = nextSteps([item(p, entry({ ci: "FAILURE", ciUrl: "https://ci" }), [container("db", "oom")])]);
+    expect(Object.fromEntries(steps.map((s) => [s.reason, s.action]))).toEqual({
+      "container:app/db": { kind: "logs" },
+      ci: { kind: "link", href: "https://ci", label: "Checks" },
+      conflict: { kind: "editor" },
+      diverged: { kind: "rebase" },
+    });
+  });
+
+  it("turns ahead and behind into one sync action each way", () => {
+    const of = (ahead: number, behind: number) => nextSteps([item(project({ aheadBehind: { ahead, behind } }))]).map((s) => [s.reason, s.label, s.action]);
+    expect(of(0, 3)).toEqual([["behind", "3 behind", { kind: "pull" }]]);
+    expect(of(2, 0)).toEqual([["ahead", "2 unpushed", { kind: "push" }]]);
+    expect(of(2, 3)).toEqual([["diverged", "Diverged: 2 unpushed, 3 behind", { kind: "rebase" }]]);
+  });
+
+  it("leaves out notes, which never need action", () => {
+    expect(nextSteps([item(project({ uncommittedChanges: 4 }))])).toEqual([]);
+  });
+
+  it("adds ports reachable from the network as a step to fix", () => {
+    const steps = nextSteps([], { analytics: [9001, 9000], quiet: [] });
+    expect(steps).toEqual([
+      { key: "analytics/exposed", project: "analytics", severity: "hold", reason: "exposed", label: "2 ports reachable from your network (9000, 9001)", action: { kind: "ports" } },
+    ]);
+  });
+});
+
+describe("leftRunning", () => {
+  const now = Date.parse("2026-11-11T12:00:00Z");
+  it("flags a run older than a day with no commit since it started", () => {
+    expect(leftRunning("2026-11-08T09:00:00Z", "2026-11-07T18:00:00Z", now)).toBe(true);
+    expect(leftRunning("2026-11-08T09:00:00Z", undefined, now)).toBe(true);
+  });
+
+  it("leaves alone a run with commits since, or one under a day old", () => {
+    expect(leftRunning("2026-11-08T09:00:00Z", "2026-11-10T16:00:00Z", now)).toBe(false);
+    expect(leftRunning("2026-11-11T01:00:00Z", undefined, now)).toBe(false);
+    expect(leftRunning(null, undefined, now)).toBe(false);
   });
 });

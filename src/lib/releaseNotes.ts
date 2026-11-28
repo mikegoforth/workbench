@@ -29,6 +29,10 @@ export const RELEASES: Release[] = [
       },
       {
         kind: "new",
+        text: "Branches that are both ahead and behind get one fix: Rebase shows what's coming in and which of your commits it will replay, then puts yours on top. If anything conflicts it backs out, so nothing changes. Push shows what it will send and is never forced. You can undo a rebase for 15 minutes, and Pull all updates every project that's only behind.",
+      },
+      {
+        kind: "new",
         text: "When a container fails, Running says why in plain words, for example that it ran out of memory and Docker stopped it, with its memory limit when the compose file sets one.",
       },
       {
@@ -42,6 +46,10 @@ export const RELEASES: Release[] = [
       {
         kind: "changed",
         text: "A new icon: a dashboard of project tiles with a green status light, in the Dock or taskbar, the top bar and the browser tab.",
+      },
+      {
+        kind: "fixed",
+        text: "A parked project now comes back as soon as its issues change. Before, if the same issues returned later, the old park kept hiding them.",
       },
       {
         kind: "fixed",

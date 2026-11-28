@@ -524,3 +524,25 @@ export interface PortsResult {
   note: string | null;
   scannedAt: string;
 }
+
+// ---- Syncing with the upstream (/api/git?view=compare) ----
+
+export interface CommitLine {
+  /** Abbreviated hash. */
+  hash: string;
+  subject: string;
+  author: string;
+}
+
+/** What a pull would bring in and what a push would send, for a preview before either. */
+export interface UpstreamCompare {
+  /** The current branch; null when HEAD is detached. */
+  branch: string | null;
+  /** e.g. "origin/main"; null when the branch was never pushed. */
+  upstream: string | null;
+  /** Up to 20 of each, newest first; the counts are the full numbers. */
+  incoming: CommitLine[];
+  outgoing: CommitLine[];
+  incomingCount: number;
+  outgoingCount: number;
+}

@@ -397,6 +397,7 @@ export default function ProjectDetail({
                   onPull={onPull}
                   onLogs={() => onTab("logs")}
                   onChanges={isGit ? () => onTab("changes") : undefined}
+                  onUpdate={onUpdate}
                 />
                 <RunPanel dev={dev} dockerStarting={dockerStarting} onStartDocker={onStartDocker} />
                 {isGit && notesCard}
@@ -442,6 +443,7 @@ export default function ProjectDetail({
                 onPull={onPull}
                 onLogs={() => onTab("logs")}
                 onChanges={isGit ? () => onTab("changes") : undefined}
+                onUpdate={onUpdate}
               />
             </div>
           </div>

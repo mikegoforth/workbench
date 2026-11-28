@@ -54,3 +54,8 @@ export function dayBucket(dateStr: string, now: number = Date.now()): DayBucket 
   if (days < 7) return "This week";
   return "Earlier";
 }
+
+/** True when a timestamp is missing or more than `ms` old: for "this may be stale" hints. */
+export function olderThan(dateStr: string | null | undefined, ms: number, now: number = Date.now()): boolean {
+  return !dateStr || now - Date.parse(dateStr) > ms;
+}

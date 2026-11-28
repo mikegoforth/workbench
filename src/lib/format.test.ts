@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ageShort, dayBucket, plural, timeAgo } from "./format";
+import { ageShort, dayBucket, olderThan, plural, timeAgo } from "./format";
 
 const NOW = new Date("2026-11-09T12:00:00Z");
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
@@ -74,5 +74,14 @@ describe("dayBucket", () => {
 
   it("counts a time slightly in the future as today", () => {
     expect(dayBucket(at(11, 16), now)).toBe("Today");
+  });
+});
+
+describe("olderThan", () => {
+  it("is true for a missing time or one older than the limit", () => {
+    expect(olderThan(null, HOUR)).toBe(true);
+    expect(olderThan(undefined, HOUR)).toBe(true);
+    expect(olderThan(ago(2 * HOUR), HOUR)).toBe(true);
+    expect(olderThan(ago(30 * MIN), HOUR)).toBe(false);
   });
 });

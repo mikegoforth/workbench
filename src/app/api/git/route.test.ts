@@ -8,7 +8,16 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 // project-name and .git checks are real, against a temporary projects folder.
 const gitinfo = vi.hoisted(() => {
   class GitError extends Error {}
-  return { GitError, fetchRemotes: vi.fn(), gitHistory: vi.fn(), pullFastForward: vi.fn() };
+  return {
+    GitError,
+    fetchRemotes: vi.fn(),
+    gitHistory: vi.fn(),
+    pullFastForward: vi.fn(),
+    compareUpstream: vi.fn(),
+    rebaseOnUpstream: vi.fn(),
+    pushBranch: vi.fn(),
+    undoRebase: vi.fn(),
+  };
 });
 const scan = vi.hoisted(() => ({ scanProject: vi.fn() }));
 vi.mock("@/lib/gitinfo", () => gitinfo);
@@ -78,6 +87,18 @@ describe("GET /api/git", () => {
   });
 });
 
+describe("GET /api/git?view=compare", () => {
+  it("returns what a pull would bring in and a push would send", async () => {
+    const compare = { branch: "main", upstream: "origin/main", incoming: [], outgoing: [], incomingCount: 0, outgoingCount: 0 };
+    gitinfo.compareUpstream.mockResolvedValue(compare);
+    const res = await GET(get("?project=repo&view=compare"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(compare);
+    expect(gitinfo.compareUpstream).toHaveBeenCalledWith(repo);
+    expect(gitinfo.gitHistory).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/git", () => {
   it("fetches and returns the output and the rescanned project", async () => {
     gitinfo.fetchRemotes.mockResolvedValue("From github.com:me/repo");
@@ -119,14 +140,43 @@ describe("POST /api/git", () => {
     expect(await res.json()).toEqual({ error: "Invalid JSON body" });
   });
 
-  it.each([{ projectName: "repo" }, { projectName: "repo", action: "push" }, null])(
+  it.each([{ projectName: "repo" }, { projectName: "repo", action: "force-push" }, { projectName: "repo", action: "reset" }, null])(
     "400s on a bad action: %j",
     async (body) => {
       const res = await POST(post(body));
       expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({ error: 'action must be "fetch" or "pull"' });
+      expect(await res.json()).toEqual({ error: 'action must be "fetch", "pull", "rebase", "push" or "undo"' });
     }
   );
+
+  it("rebases and returns where the branch was, for undo", async () => {
+    gitinfo.rebaseOnUpstream.mockResolvedValue({ output: "Successfully rebased", before: "a".repeat(40), after: "b".repeat(40) });
+    const res = await POST(post({ projectName: "repo", action: "rebase" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ output: "Successfully rebased", before: "a".repeat(40), after: "b".repeat(40), project: { name: "repo", branch: "main", behind: 0 } });
+    expect(gitinfo.rebaseOnUpstream).toHaveBeenCalledWith(repo);
+  });
+
+  it("pushes", async () => {
+    gitinfo.pushBranch.mockResolvedValue("main -> main");
+    const res = await POST(post({ projectName: "repo", action: "push" }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).output).toBe("main -> main");
+    expect(gitinfo.pushBranch).toHaveBeenCalledWith(repo);
+  });
+
+  it("undoes a rebase with the commits it was given", async () => {
+    gitinfo.undoRebase.mockResolvedValue("Back to aaaaaaa");
+    const res = await POST(post({ projectName: "repo", action: "undo", before: "a".repeat(40), after: "b".repeat(40) }));
+    expect(res.status).toBe(200);
+    expect(gitinfo.undoRebase).toHaveBeenCalledWith(repo, "a".repeat(40), "b".repeat(40));
+  });
+
+  it.each([{}, { before: "x" }, { before: 1, after: 2 }])("400s on undo without both commit ids: %j", async (extra) => {
+    const res = await POST(post({ projectName: "repo", action: "undo", ...extra }));
+    expect(res.status).toBe(400);
+    expect(gitinfo.undoRebase).not.toHaveBeenCalled();
+  });
 
   it.each([undefined, 1, "plain", "missing", "../x", ".hidden", "__proto__"])("404s for project %j", async (projectName) => {
     const res = await POST(post({ projectName, action: "fetch" }));

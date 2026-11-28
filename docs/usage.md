@@ -9,7 +9,7 @@
 - **Ports**: every TCP port listening on this computer and what holds it: a project's dev server or script, a Docker container (with its project and stack), or another process (name and pid), with how long it's been up. Ports open beyond localhost are flagged. Filter by port, project or process, or by owner type. Likely web ports have an Open link; Stop is offered only for what Workbench runs (a project's dev environment or script, or a compose stack in a project), never for other processes. On macOS and Linux, other users' processes (system services) need admin rights to see.
 - **Needs attention**: failing CI, merge conflicts, review requests, branches behind or ahead, and failing containers (unhealthy, crash-looping, or exited with an error). Park a project to acknowledge its issues until they change.
 - **Pull requests**: every open pull request across GitHub that's waiting on your review (asked of you or a team you're on), opened by you, or assigned to you, with draft, checks, review decision and when it was last updated. Each links to GitHub, and to the project's page when you have the repo locally. The sidebar count is how many wait on your review. Needs `gh auth login`.
-- **Activity** and **Todos**: the latest commit in each project, and todos from every project.
+- **Activity** and **Todos**: the latest commit in each project, grouped by day, and todos from every project.
 - **A project's page**:
   - Details: notes and todos, git and CI state, what needs attention, and changed files.
   - Dev environment: Start/Stop, setup checks, every compose stack with per-stack Start/Stop/Restart, and package.json scripts.
@@ -46,7 +46,9 @@ The palette button at the right of the top bar (or **Change theme** in Preferenc
 
 - **Start** runs `docker compose up -d` if the project root has a compose file, then its `dev` (or `start`) script. Processes run detached, so they keep running when Workbench restarts or updates.
 - **Stop** stops that process and every running container of the project's compose stacks, however they were started.
-- **Pull** is `git pull --ff-only`, so it never merges. Fetch runs on its own when a project's last fetch is over 15 minutes old.
+- **Pull** is `git pull --ff-only`, so it never merges. Fetch runs on its own when a project's last fetch is over 15 minutes old. **Pull all** on the Dashboard does this for every project that's only behind, one after another.
+- **Rebase** is for a branch that's both ahead and behind (diverged). It first shows the commits coming in and the ones of yours that will be replayed, then runs `git pull --rebase`. It refuses with uncommitted changes (untracked files are fine) or local merge commits, and if it stops for any reason, such as a conflict, it backs out with `git rebase --abort` and says why, so the branch is exactly as it was. For 15 minutes afterwards, **Undo rebase** puts the branch back, as long as it hasn't moved since.
+- **Push** shows the commits it will send, then runs `git push`; a branch never pushed goes to `origin` and starts tracking it. It's never forced: if the remote has moved on, or the branch is protected, the push is refused and Workbench says what to do instead.
 - A stack whose compose project name is already used by another folder won't start, because Compose would take over the other folder's containers.
 
 ## The projects folder

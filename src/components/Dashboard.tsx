@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
-import { stripState } from "@/lib/attention";
+import { staleParks, stripState } from "@/lib/attention";
 import { listCount } from "@/lib/pullRequestRows";
 import { rescanMs } from "@/lib/preferences";
 import { changedCount, openTodoCount, projectStatus } from "@/lib/status";
@@ -249,6 +249,24 @@ export default function Dashboard() {
     [projects, overview, running, problems]
   );
 
+  // A park lasts until the parked issues change. Once they differ, judged on complete data
+  // (GitHub answered and the Docker poll is in), drop it, so the same issues coming back
+  // later show again instead of being hidden by the old park.
+  const clearingParks = useRef(new Set<string>());
+  useEffect(() => {
+    if (!overview || overview.githubError || docker === null) return;
+    for (const name of staleParks(items)) {
+      if (clearingParks.current.has(name)) continue;
+      clearingParks.current.add(name);
+      fetch("/api/park", jsonInit("PUT", { projectName: name, fingerprint: null }))
+        .then((res) => {
+          if (res.ok) setProjects((prev) => prev.map((p) => (p.name === name ? { ...p, parkedFingerprint: undefined } : p)));
+        })
+        .catch(() => {})
+        .finally(() => clearingParks.current.delete(name));
+    }
+  }, [items, overview, docker]);
+
   const derived = useMemo(() => {
     const visible = items.filter((i) => !i.project.hidden);
     // Running includes hidden projects, so nothing hides a server you forgot.
@@ -368,6 +386,19 @@ export default function Dashboard() {
       updateProject(body.project);
     } catch (e) {
       mark(setErrors, name, `Pull failed: ${(e as Error).message}`);
+    } finally {
+      mark(setPending, name, null);
+    }
+  };
+
+  const fetchRemote = async (name: string) => {
+    mark(setPending, name, "fetch");
+    mark(setErrors, name, null);
+    try {
+      const body = await getJSON<{ project: ProjectInfo }>("/api/git", jsonInit("POST", { projectName: name, action: "fetch" }));
+      updateProject(body.project);
+    } catch (e) {
+      mark(setErrors, name, `Fetch failed: ${(e as Error).message}`);
     } finally {
       mark(setPending, name, null);
     }
@@ -496,6 +527,8 @@ export default function Dashboard() {
     },
     go,
     pull,
+    replaceProject: updateProject,
+    fetch: fetchRemote,
     park,
     setHidden,
     toggleTodo,
