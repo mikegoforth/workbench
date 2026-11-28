@@ -353,6 +353,66 @@ export interface PullRequests {
 
 export type PullRequestsErrorReason = "missing" | "signed-out" | "rate-limited" | "failed";
 
+// ---- CI (/api/ci) ----
+
+/** A check that isn't passing. Passing, skipped and neutral checks are only counted. */
+export interface CiCheck {
+  name: string;
+  state: "failing" | "pending";
+  /** The check's page (GitHub, or the other CI's own site). */
+  url: string | null;
+  /** The GitHub Actions run behind it; null for other CI (commit statuses, other apps). */
+  run: { id: number; workflow: string; url: string; createdAt: string } | null;
+}
+
+/** One commit whose CI the page shows: a branch's head, or an open PR of yours. */
+export interface CiTarget {
+  /** Stable id, e.g. "owner/name branch:main" or "owner/name pr:12". */
+  key: string;
+  kind: "branch" | "pr";
+  /** owner/name */
+  repo: string;
+  /** The project folder the repo is checked out in, if any. */
+  project: string | null;
+  /** The branch (a PR's head branch). */
+  branch: string;
+  /** The repo's default branch. */
+  isDefault: boolean;
+  /** The branch checked out in the project folder. */
+  checkedOut: boolean;
+  /** For a PR, and for a branch whose head commit is also one of your open PRs. */
+  pr: { number: number; title: string; url: string } | null;
+  /** The commit's first line. */
+  title: string;
+  /** The commit's page on GitHub. */
+  url: string;
+  sha: string;
+  committedAt: string;
+  /** GitHub's combined state; null when the commit has no checks. */
+  state: CheckState | null;
+  /** Failing and still-running checks. */
+  checks: CiCheck[];
+  /** All checks on the commit, passing ones included. */
+  total: number;
+}
+
+export interface CiStatus {
+  /** The gh login these are for. */
+  viewer: string;
+  targets: CiTarget[];
+  /** Part of the result couldn't be read; the rest is here. */
+  warning: string | null;
+  fetchedAt: string;
+}
+
+/** Why CI couldn't be loaded or acted on. "expired": GitHub no longer has the run's logs. "unknown-run": not a failing run in the latest CI. */
+export type CiErrorReason = PullRequestsErrorReason | "expired" | "unknown-run";
+
+/** A failed run's log, as `gh run view --log-failed` prints it, grouped by job and step. */
+export interface CiLog {
+  groups: { job: string; step: string; lines: string[]; /** Earlier lines left out. */ omitted: number }[];
+}
+
 // ---- Scripts (/api/scripts) ----
 
 export interface ScriptStatus {

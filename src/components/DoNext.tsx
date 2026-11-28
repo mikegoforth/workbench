@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowDown, CircleAlert, CircleCheck, Code, ExternalLink, LoaderCircle, Network, RefreshCw, ScrollText, SquareTerminal, TriangleAlert } from "lucide-react";
+import { ArrowDown, CircleAlert, CircleCheck, Code, ExternalLink, LoaderCircle, Network, RefreshCw, ScrollText, ShieldCheck, SquareTerminal, TriangleAlert } from "lucide-react";
 import { nextSteps, type NextStep } from "@/lib/attention";
 import { olderThan, timeAgo } from "@/lib/format";
 import { openInEditor, openInTerminal } from "@/lib/openInEditor";
@@ -154,6 +154,14 @@ function StepButton({
   apps: { editor: string; terminal: string };
   onHandoff: (step: NextStep, run: () => Promise<void>) => void;
 }) {
+  // Failing CI: the CI page has the failed runs, their logs and a re-run, so go there rather than to GitHub.
+  if (step.reason === "ci") {
+    return (
+      <Button size="sm" variant="ghost" icon={ShieldCheck} onClick={() => ctx.actions.showCi(step.project)}>
+        Checks
+      </Button>
+    );
+  }
   const a = step.action;
   if (!a) return null;
   switch (a.kind) {

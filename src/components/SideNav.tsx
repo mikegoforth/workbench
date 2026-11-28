@@ -14,6 +14,7 @@ import {
   ListChecks,
   ListTodo,
   Server,
+  ShieldCheck,
   SlidersHorizontal,
   TriangleAlert,
   type LucideIcon,
@@ -41,6 +42,7 @@ export default function SideNav({
   counting = false,
   setupIssues = 0,
   reviewCount,
+  ciCount,
   collapsed,
   onGo,
   onToggleCollapsed,
@@ -60,6 +62,8 @@ export default function SideNav({
   setupIssues?: number;
   /** Open PRs waiting on your review; undefined until GitHub has answered (or when it can't). */
   reviewCount?: number;
+  /** Failing CI rows (branches and your PRs); undefined until GitHub has answered (or when it can't). */
+  ciCount?: number;
   collapsed: boolean;
   onGo: (view: View) => void;
   onToggleCollapsed?: () => void;
@@ -80,6 +84,7 @@ export default function SideNav({
       title: "Operations",
       items: [
         { view: "attention", icon: TriangleAlert, count: counts.attention, tone: "warn" },
+        { view: "ci", icon: ShieldCheck, count: ciCount, tone: "bad" },
         { view: "pulls", icon: GitPullRequest, count: reviewCount, tone: "warn" },
         { view: "activity", icon: GitCommitHorizontal },
         { view: "todos", icon: ListTodo, count: counts.todos, tone: "info" },

@@ -3,12 +3,12 @@ import type { Status } from "@/lib/status";
 import type { DockerDaemon, Overview, ProjectInfo } from "@/lib/types";
 
 /** Pages in the left nav. */
-export type View = "dashboard" | "projects" | "servers" | "containers" | "ports" | "attention" | "pulls" | "activity" | "todos" | "hidden" | "preferences" | "folder" | "setup";
+export type View = "dashboard" | "projects" | "servers" | "containers" | "ports" | "attention" | "ci" | "pulls" | "activity" | "todos" | "hidden" | "preferences" | "folder" | "setup";
 
 /** Tabs on a project's page. */
 export type DetailTab = "details" | "changes" | "dev" | "logs" | "history" | "github" | "readme";
 
-export const VIEWS: View[] = ["dashboard", "projects", "servers", "containers", "ports", "attention", "pulls", "activity", "todos", "hidden", "preferences", "folder", "setup"];
+export const VIEWS: View[] = ["dashboard", "projects", "servers", "containers", "ports", "attention", "ci", "pulls", "activity", "todos", "hidden", "preferences", "folder", "setup"];
 export const DETAIL_TABS: DetailTab[] = ["details", "changes", "dev", "logs", "history", "github", "readme"];
 
 export const VIEW_TITLE: Record<View, string> = {
@@ -18,6 +18,7 @@ export const VIEW_TITLE: Record<View, string> = {
   containers: "Containers",
   ports: "Ports",
   attention: "Needs attention",
+  ci: "CI",
   pulls: "Pull requests",
   activity: "Activity",
   todos: "Todos",
@@ -39,6 +40,8 @@ export interface Actions {
   /** Open a project at one of its tabs. */
   openTab: (name: string, tab: DetailTab) => void;
   go: (view: View) => void;
+  /** Open the CI page at a project's rows. */
+  showCi: (name: string) => void;
   pull: (name: string) => Promise<void>;
   /** Put a project the server just rescanned (after a git action) in place of the old one. */
   replaceProject: (project: ProjectInfo) => void;
