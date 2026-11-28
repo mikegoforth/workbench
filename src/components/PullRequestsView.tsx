@@ -6,7 +6,7 @@ import { ageShort, timeAgo } from "@/lib/format";
 import { listCount, localProject, matchesFilter, projectsByRepo } from "@/lib/pullRequestRows";
 import type { PullRequestList, PullRequestRow, PullRequests, PullRequestsErrorReason } from "@/lib/types";
 import type { Tone } from "@/lib/status";
-import { Badge, Button, Card, CardHeader, ChecksBadge, EmptyState, FilterBar, LinkButton, PageBody, TABLE, TD, TH, TitleBar } from "./ui";
+import { Badge, Button, Card, CardHeader, ChecksBadge, EmptyState, FilterBar, LinkButton, PageBody, TABLE, TD, TextButton, TH, TitleBar } from "./ui";
 import type { Ctx } from "./model";
 
 export interface PullRequestsState {
@@ -156,15 +156,10 @@ function PullRequestTable({
                       {timeAgo(pr.updatedAt)}
                     </span>
                     {project && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenProject(project)}
-                        title={`Open ${project} in Workbench`}
-                        className="inline-flex items-center gap-1 font-medium text-brand-text hover:underline"
-                      >
+                      <TextButton size="inherit" onClick={() => onOpenProject(project)} title={`Open ${project} in Workbench`} className="gap-1">
                         <FolderGit2 aria-hidden size={13} strokeWidth={2.25} />
                         {project}
-                      </button>
+                      </TextButton>
                     )}
                   </span>
                   {/* Narrow screens: checks and review under the title instead of in their columns. */}

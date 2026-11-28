@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
-import { stripState } from "@/lib/attention";
+import { staleParks, stripState } from "@/lib/attention";
 import { listCount } from "@/lib/pullRequestRows";
 import { rescanMs } from "@/lib/preferences";
 import { changedCount, openTodoCount, projectStatus } from "@/lib/status";
@@ -20,13 +20,14 @@ import ProjectDetail from "./ProjectDetail";
 import ProjectPicker from "./ProjectPicker";
 import Preferences from "./Preferences";
 import ProjectsFolder from "./ProjectsFolder";
+import CiView, { ciErrorOf, isFailing, loadCi, shownTargets, type CiState } from "./CiView";
 import PullRequestsView, { loadErrorOf, loadPullRequests, type PullRequestsState } from "./PullRequestsView";
 import Setup from "./Setup";
 import UpdateBanner from "./UpdateBanner";
 import { queryRows, type ChipId, type Sort, type SortKey } from "./projectQuery";
 import ProjectsView from "./ProjectsView";
 import PortsView from "./PortsView";
-import ServersView from "./ServersView";
+import RunningView from "./running/RunningView";
 import SideNav from "./SideNav";
 import TodosView from "./TodosView";
 import { usePreferences } from "./usePreferences";
@@ -34,6 +35,8 @@ import { usePreferences } from "./usePreferences";
 const RUNNING_POLL_MS = 5000;
 // The server caches a minute; this keeps the nav's review count current without hammering GitHub.
 const PULL_REQUESTS_POLL_MS = 3 * 60_000;
+// Same for CI and the nav's failing count; the CI page itself rechecks every 30s while anything runs.
+const CI_POLL_MS = 3 * 60_000;
 const DOCKER_WAIT_MS = 120_000;
 
 interface RunningPoll {
@@ -118,6 +121,9 @@ export default function Dashboard() {
   const [pending, setPending] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [prs, setPrs] = useState<PullRequestsState>({ data: null, error: null, loading: true });
+  const [ci, setCi] = useState<CiState>({ data: null, error: null, loading: true });
+  /** A project the CI page should scroll to (from the Dashboard's Checks); cleared once shown. */
+  const [ciFocus, setCiFocus] = useState<string | null>(null);
   // Editor, terminal and rescan interval; loading them here also readies every Open in … label.
   const preferences = usePreferences();
 
@@ -238,6 +244,32 @@ export default function Dashboard() {
     return () => clearInterval(timer);
   }, []);
 
+  // CI across GitHub repos and your PRs: the same rhythm as pull requests.
+  const ciRequest = useRef(0);
+  const refreshCi = (fresh: boolean) => {
+    const id = ++ciRequest.current;
+    setCi((s) => ({ ...s, loading: true }));
+    loadCi(fresh)
+      .then((data) => {
+        if (id === ciRequest.current) setCi({ data, error: null, loading: false });
+      })
+      // Keep what's on screen; the page says it couldn't refresh.
+      .catch((e) => {
+        if (id === ciRequest.current) setCi((s) => ({ ...s, error: ciErrorOf(e), loading: false }));
+      });
+  };
+  const refreshCiRef = useRef(refreshCi);
+  useEffect(() => {
+    refreshCiRef.current = refreshCi;
+  });
+  useEffect(() => {
+    refreshCiRef.current(false);
+    const timer = setInterval(() => {
+      if (!document.hidden) refreshCiRef.current(false);
+    }, CI_POLL_MS);
+    return () => clearInterval(timer);
+  }, []);
+
   // ---- Derived ----
 
   const items = useMemo<Item[]>(
@@ -248,6 +280,24 @@ export default function Dashboard() {
       }),
     [projects, overview, running, problems]
   );
+
+  // A park lasts until the parked issues change. Once they differ, judged on complete data
+  // (GitHub answered and the Docker poll is in), drop it, so the same issues coming back
+  // later show again instead of being hidden by the old park.
+  const clearingParks = useRef(new Set<string>());
+  useEffect(() => {
+    if (!overview || overview.githubError || docker === null) return;
+    for (const name of staleParks(items)) {
+      if (clearingParks.current.has(name)) continue;
+      clearingParks.current.add(name);
+      fetch("/api/park", jsonInit("PUT", { projectName: name, fingerprint: null }))
+        .then((res) => {
+          if (res.ok) setProjects((prev) => prev.map((p) => (p.name === name ? { ...p, parkedFingerprint: undefined } : p)));
+        })
+        .catch(() => {})
+        .finally(() => clearingParks.current.delete(name));
+    }
+  }, [items, overview, docker]);
 
   const derived = useMemo(() => {
     const visible = items.filter((i) => !i.project.hidden);
@@ -373,6 +423,19 @@ export default function Dashboard() {
     }
   };
 
+  const fetchRemote = async (name: string) => {
+    mark(setPending, name, "fetch");
+    mark(setErrors, name, null);
+    try {
+      const body = await getJSON<{ project: ProjectInfo }>("/api/git", jsonInit("POST", { projectName: name, action: "fetch" }));
+      updateProject(body.project);
+    } catch (e) {
+      mark(setErrors, name, `Fetch failed: ${(e as Error).message}`);
+    } finally {
+      mark(setPending, name, null);
+    }
+  };
+
   const park = async (name: string, fingerprint: string | null) => {
     mark(setPending, name, "park");
     mark(setErrors, name, null);
@@ -432,6 +495,7 @@ export default function Dashboard() {
       .catch(() => {});
     if (!scheduled) {
       refreshPullRequests(true);
+      refreshCi(true);
       setRunningCheck((n) => n + 1);
     }
   };
@@ -495,7 +559,13 @@ export default function Dashboard() {
       navigate({ project: name, tab });
     },
     go,
+    showCi: (name) => {
+      setCiFocus(name);
+      go("ci");
+    },
     pull,
+    replaceProject: updateProject,
+    fetch: fetchRemote,
     park,
     setHidden,
     toggleTodo,
@@ -522,10 +592,11 @@ export default function Dashboard() {
     });
 
   // Setup takes the whole window: on first run, when something required has gone
-  // missing since, or when opened from Settings → Setup.
+  // missing since, or when opened from the account menu (Setup).
   // Tool checks that aren't passing; the Setup nav item only shows when there are some.
   const setupIssues = requirements?.requirements.filter((r) => !r.ok).length ?? 0;
   const reviewCount = prs.data ? listCount(prs.data.review) : undefined;
+  const ciCount = ci.data ? shownTargets(ci.data, new Set(items.filter((i) => i.project.hidden).map((i) => i.project.name))).filter(isFailing).length : undefined;
   const setupDue =
     requirements !== null &&
     setupCompletedAt !== undefined &&
@@ -634,7 +705,7 @@ export default function Dashboard() {
   } else {
     switch (route.view) {
       case "dashboard":
-        content = <DashboardView ctx={ctx} counts={derived.counts} visible={derived.visible} attention={derived.attention} servers={derived.servers} />;
+        content = <DashboardView ctx={ctx} visible={derived.visible} attention={derived.attention} servers={derived.servers} />;
         break;
       case "projects":
       case "hidden":
@@ -655,10 +726,11 @@ export default function Dashboard() {
         );
         break;
       case "servers":
-        content = <ServersView ctx={ctx} items={derived.servers} />;
+        content = <RunningView ctx={ctx} items={derived.servers} />;
         break;
       case "ports":
         content = <PortsView ctx={ctx} />;
+        break;
       case "containers":
         content = <ContainersView ctx={ctx} />;
         break;
@@ -667,6 +739,9 @@ export default function Dashboard() {
         break;
       case "pulls":
         content = <PullRequestsView ctx={ctx} prs={prs} onRefresh={() => refreshPullRequests(true)} />;
+        break;
+      case "ci":
+        content = <CiView ctx={ctx} ci={ci} focus={ciFocus} onFocusShown={() => setCiFocus(null)} onRefresh={refreshCi} />;
         break;
       case "activity":
         content = <ActivityView ctx={ctx} items={derived.visible} />;
@@ -689,6 +764,10 @@ export default function Dashboard() {
         scanning={loading}
         projectsDir={folderLabel}
         onRescan={rescan}
+        view={route.view}
+        hiddenCount={firstScan ? undefined : derived.counts.hidden}
+        setupIssues={setupIssues}
+        onGo={go}
       />
       <div className="flex min-h-0 flex-1">
         <SideNav
@@ -696,8 +775,8 @@ export default function Dashboard() {
           view={route.view}
           counts={derived.counts}
           counting={firstScan}
-          setupIssues={setupIssues}
           reviewCount={reviewCount}
+          ciCount={ciCount}
           collapsed={navCollapsed}
           onGo={go}
           onToggleCollapsed={() => setNavCollapsed((c) => !c)}
@@ -705,7 +784,7 @@ export default function Dashboard() {
         {drawerOpen && (
           <div className="fixed inset-x-0 top-14 bottom-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} aria-hidden />
-            <SideNav className="relative h-full shadow-pop" view={route.view} counts={derived.counts} counting={firstScan} setupIssues={setupIssues} reviewCount={reviewCount} collapsed={false} onGo={go} />
+            <SideNav className="relative h-full shadow-pop" view={route.view} counts={derived.counts} counting={firstScan} reviewCount={reviewCount} ciCount={ciCount} collapsed={false} onGo={go} />
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">

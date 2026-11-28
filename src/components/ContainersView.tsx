@@ -2,11 +2,11 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Container, Copy, FolderGit2, LoaderCircle, PackageOpen, Play, RefreshCw, RotateCw, ScrollText, Square, Trash2 } from "lucide-react";
-import { ageShort, plural, timeAgo } from "@/lib/format";
+import { ageShort, formatBytes, plural, timeAgo } from "@/lib/format";
 import type { Tone } from "@/lib/status";
 import type { ContainerGroup, ContainerRow, ContainersList, ContainersUsage, ContainerStackGroup } from "@/lib/types";
 import { DockerNotice, serviceState } from "./Docker";
-import { Badge, Button, Card, Chip, EmptyState, FilterBar, PageBody, TABLE, TD, TH, TitleBar } from "./ui";
+import { Badge, Button, Card, Chip, EmptyState, FilterBar, PageBody, TABLE, TD, TextButton, TH, TitleBar } from "./ui";
 import type { Ctx } from "./model";
 
 const POLL_MS = 5000;
@@ -42,17 +42,6 @@ function rowState(r: ContainerRow): { label: string; tone: Tone; when: string | 
   const tone: Tone = r.problem ? "bad" : st.up ? st.tone : "neutral";
   const when = st.up ? null : r.finishedAt ? timeAgo(r.finishedAt) : r.state === "created" ? "never started" : null;
   return { label: st.label, tone, when };
-}
-
-function formatBytes(n: number): string {
-  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
 const stackKey = (project: string | null, s: ContainerStackGroup) => `${project ?? ""}\0${s.name ?? ""}\0${s.dir ?? ""}`;
@@ -426,9 +415,9 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                             {g.project !== null ? (
                               <>
                                 <FolderGit2 aria-hidden size={16} strokeWidth={2} className="shrink-0 text-fg-3" />
-                                <button type="button" onClick={() => ctx.actions.open(g.project!)} className="text-[14px] font-medium text-brand-text hover:underline" title={`Open ${g.project}`}>
+                                <TextButton size="inherit" onClick={() => ctx.actions.open(g.project!)} className="text-[14px]" title={`Open ${g.project}`}>
                                   {g.project}
-                                </button>
+                                </TextButton>
                                 {hiddenNames.has(g.project) && <span className="text-[12px] text-fg-3">hidden</span>}
                               </>
                             ) : (

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ListTodo } from "lucide-react";
 import { timeAgo } from "@/lib/format";
 import type { TodoItem } from "@/lib/types";
-import { Card, Chip, EmptyState, FilterBar, PageBody, TABLE, TD, TH, TitleBar, TR } from "./ui";
+import { Card, Chip, EmptyState, FilterBar, PageBody, TABLE, TD, TextButton, TH, TitleBar, TR } from "./ui";
 import type { Ctx, Item } from "./model";
 import { rowOpener } from "./ProjectsView";
 
@@ -72,9 +72,9 @@ export default function TodosView({ ctx, items }: { ctx: Ctx; items: Item[] }) {
                     </td>
                     <td className={`${TD} ${todo.done ? "text-fg-3 line-through" : "text-fg"}`}>{todo.text}</td>
                     <td className={TD}>
-                      <button type="button" onClick={() => ctx.actions.open(project)} className="text-left font-medium wrap-break-word text-brand-text hover:underline">
+                      <TextButton size="inherit" onClick={() => ctx.actions.open(project)} className="wrap-break-word">
                         {project}
-                      </button>
+                      </TextButton>
                     </td>
                     <td className={`${TD} hidden sm:table-cell whitespace-nowrap text-fg-2`}>{timeAgo(todo.createdAt)}</td>
                   </tr>

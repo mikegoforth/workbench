@@ -341,10 +341,55 @@ export interface ComposeConfig {
   /** Compose's project name for this folder. */
   name: string;
   services: string[];
+  /** What the compose file says about each service, by name. */
+  serviceInfo: Record<string, ServiceInfo>;
   /** A service builds the folder itself, i.e. compose runs the app. */
   buildsDir: boolean;
   error: string | null;
   at: number;
+}
+
+export interface ServiceInfo {
+  /** Services it depends on (`depends_on`), in the file's order. */
+  dependsOn: string[];
+  /** `mem_limit`, else `deploy.resources.limits.memory`, in bytes; null if neither is set. */
+  memoryLimit: number | null;
+}
+
+/** The parts of `docker compose config --format json` read here. */
+interface ConfigService {
+  build?: { context?: string };
+  depends_on?: Record<string, unknown> | string[];
+  mem_limit?: string | number;
+  deploy?: { resources?: { limits?: { memory?: string | number } } };
+}
+
+const BYTE_UNITS: Record<string, number> = { "": 1, b: 1, k: 1024, kb: 1024, m: 1024 ** 2, mb: 1024 ** 2, g: 1024 ** 3, gb: 1024 ** 3 };
+
+/**
+ * A compose memory size in bytes: a number, digits, or digits with a unit
+ * (512m, 1g, 2GB; binary, as Docker reads them). Null for anything else.
+ */
+export function parseBytes(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : null;
+  if (typeof value !== "string") return null;
+  const m = value.trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*([kmg]?b?)$/);
+  if (!m) return null;
+  const bytes = Math.round(Number(m[1]) * BYTE_UNITS[m[2]]);
+  return bytes > 0 ? bytes : null;
+}
+
+/** depends_on and the memory limit of each service in a parsed compose config. */
+export function readServiceInfo(services: Record<string, ConfigService>): Record<string, ServiceInfo> {
+  const out: Record<string, ServiceInfo> = {};
+  for (const [name, s] of Object.entries(services)) {
+    const deps = Array.isArray(s?.depends_on) ? s.depends_on : Object.keys(s?.depends_on ?? {});
+    out[name] = {
+      dependsOn: deps.filter((d): d is string => typeof d === "string" && d in services && d !== name),
+      memoryLimit: parseBytes(s?.mem_limit) ?? parseBytes(s?.deploy?.resources?.limits?.memory),
+    };
+  }
+  return out;
 }
 
 const configCache = new Map<string, ComposeConfig>();
@@ -362,18 +407,19 @@ export async function composeConfig(dir: string, file: string): Promise<ComposeC
   try {
     // No -f: resolve files (and overrides) exactly as `docker compose up` will.
     const { stdout } = await run("docker", ["compose", "config", "--format", "json"], { cwd: dir, timeout: 15_000, windowsHide: true });
-    const config = JSON.parse(stdout) as { name?: string; services?: Record<string, { build?: { context?: string } }> };
+    const config = JSON.parse(stdout) as { name?: string; services?: Record<string, ConfigService> };
     const services = config.services ?? {};
     result = {
       mtimeMs,
       name: config.name || defaultStackName(dir),
       services: Object.keys(services),
+      serviceInfo: readServiceInfo(services),
       buildsDir: Object.values(services).some((s) => !!s.build?.context && path.resolve(dir, s.build.context) === dir),
       error: null,
       at: Date.now(),
     };
   } catch (e) {
-    result = { mtimeMs, name: defaultStackName(dir), services: [], buildsDir: false, error: dockerMessage(e).replaceAll(dir, "."), at: Date.now() };
+    result = { mtimeMs, name: defaultStackName(dir), services: [], serviceInfo: {}, buildsDir: false, error: dockerMessage(e).replaceAll(dir, "."), at: Date.now() };
   }
   configCache.set(full, result);
   return result;
@@ -420,10 +466,18 @@ export interface StackDetail extends ComposeStack {
   explicitFiles: boolean;
 }
 
-function toService(c: Container): DevService {
+/** 127.x, ::1 or localhost: reachable from this machine only. */
+const loopback = (address: string) => /^127\./.test(address) || /^::ffff:127\./i.test(address) || address === "::1" || address === "localhost";
+
+/** Published ports bound to all interfaces or a non-loopback address. */
+export const exposedPorts = (c: Pick<Container, "bindings">): number[] =>
+  [...new Set((c.bindings ?? []).filter((b) => !loopback(b.address)).map((b) => b.port))].sort((a, b) => a - b);
+
+function toService(c: Container, info?: ServiceInfo): DevService {
   return {
     name: c.service ?? c.name,
     container: c.name,
+    containerId: c.id,
     state: c.state,
     health: c.health,
     exitCode: c.exitCode,
@@ -431,13 +485,17 @@ function toService(c: Container): DevService {
     startedAt: c.startedAt,
     finishedAt: c.finishedAt,
     ports: c.ports,
+    exposedPorts: exposedPorts(c),
     image: c.image,
+    dependsOn: info?.dependsOn ?? [],
+    memoryLimit: info?.memoryLimit ?? null,
   };
 }
 
-const notCreated = (name: string): DevService => ({
+const notCreated = (name: string, info?: ServiceInfo): DevService => ({
   name,
   container: null,
+  containerId: null,
   state: "not created",
   health: null,
   exitCode: null,
@@ -445,7 +503,10 @@ const notCreated = (name: string): DevService => ({
   startedAt: null,
   finishedAt: null,
   ports: [],
+  exposedPorts: [],
   image: null,
+  dependsOn: info?.dependsOn ?? [],
+  memoryLimit: info?.memoryLimit ?? null,
 });
 
 /**
@@ -511,7 +572,8 @@ export async function projectStacks(project: string, projectDir: string, snap?: 
     const config = configs.find((c) => c.dir === stack.absDir && c.config.name === stack.name)?.config;
     const byService = new Map(stack.containers.map((c) => [c.service ?? c.name, c]));
     const names = [...new Set([...(config?.services ?? []), ...byService.keys()])];
-    stack.services = names.map((n) => (byService.has(n) ? toService(byService.get(n)!) : notCreated(n)));
+    const info = config?.serviceInfo ?? {};
+    stack.services = names.map((n) => (byService.has(n) ? toService(byService.get(n)!, info[n]) : notCreated(n, info[n])));
     if (!stack.fromFiles && stack.files.length > 0) stack.fromFiles = true;
     // Same compose project name, different folder: Compose would treat them as one project.
     const other = containers.find((c) => c.stack === stack.name && c.workingDir && c.workingDir !== stack.absDir);

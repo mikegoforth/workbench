@@ -13,7 +13,11 @@ export type ReasonAction =
   | { kind: "pull" }
   | { kind: "link"; href: string; label: string }
   /** Open the project's container logs. */
-  | { kind: "logs" };
+  | { kind: "logs" }
+  /** Replay unpushed commits on top of the upstream (the branch has diverged). */
+  | { kind: "rebase" }
+  /** Push unpushed commits (never forced). */
+  | { kind: "push" };
 
 export interface Reason {
   id: string;
@@ -88,8 +92,10 @@ export function stripState(
   }
   const behind = p.aheadBehind?.behind ?? 0;
   const ahead = p.aheadBehind?.ahead ?? 0;
-  if (behind) reasons.push({ id: "behind", severity: "hold", label: `${behind} behind`, action: { kind: "pull" } });
-  if (ahead) reasons.push({ id: "ahead", severity: "hold", label: `${ahead} unpushed` });
+  // Both at once is one issue with one fix (rebase, then push), not two that a pull can't solve.
+  if (behind && ahead) reasons.push({ id: "diverged", severity: "hold", label: `Diverged: ${ahead} unpushed, ${behind} behind`, action: { kind: "rebase" } });
+  else if (behind) reasons.push({ id: "behind", severity: "hold", label: `${behind} behind`, action: { kind: "pull" } });
+  else if (ahead) reasons.push({ id: "ahead", severity: "hold", label: `${ahead} unpushed`, action: { kind: "push" } });
 
   // Notes are printed on the strip but never pull it into Needs you on their own.
   const changed = (p.uncommittedChanges ?? 0) + (p.untrackedFiles ?? 0);
@@ -130,4 +136,67 @@ export function compareStrips(
   if (byRank !== 0) return byRank;
   const time = (p: ProjectInfo) => (p.lastCommitDate ? Date.parse(p.lastCommitDate) : 0);
   return time(b.project) - time(a.project);
+}
+
+// ---- Parking, next steps, forgotten runs ------------------------------------
+
+/**
+ * Projects whose park is over: it was set for issues that have since changed
+ * (or cleared). Dropping it means the same issues coming back later show again
+ * instead of being hidden by an old park. Only meaningful on complete data.
+ */
+export function staleParks(items: { project: ProjectInfo; state: StripState }[]): string[] {
+  return items.filter((i) => i.project.parkedFingerprint !== undefined && !i.state.parked).map((i) => i.project.name);
+}
+
+/** What to do about one issue: the reason's own action, or a hand-off when it has none. */
+export type StepAction = ReasonAction | { kind: "editor" } | { kind: "terminal" } | { kind: "ports" };
+
+export interface NextStep {
+  key: string;
+  project: string;
+  severity: "nogo" | "hold";
+  /** The reason's id ("ci", "behind", "conflict", "exposed"...). */
+  reason: string;
+  label: string;
+  action: StepAction | null;
+}
+
+/**
+ * One row per issue across the given (unparked) projects, plus ports reachable
+ * from the network, ranked: failures before holds, then the most recently
+ * worked-on project first, then the order the reasons were found in.
+ */
+export function nextSteps(items: { project: ProjectInfo; state: StripState }[], exposed: Record<string, number[]> = {}): NextStep[] {
+  const steps: (NextStep & { recent: number; order: number })[] = [];
+  const recentOf = (name: string) => {
+    const date = items.find((i) => i.project.name === name)?.project.lastCommitDate;
+    return date ? Date.parse(date) : 0;
+  };
+  for (const { project: p, state } of items) {
+    state.reasons.forEach((r, order) => {
+      if (r.severity === "note") return;
+      const action: StepAction | null = r.action ?? (r.id === "conflict" ? { kind: "editor" } : null);
+      steps.push({ key: `${p.name}/${r.id}`, project: p.name, severity: r.severity, reason: r.id, label: r.label, action, recent: recentOf(p.name), order });
+    });
+  }
+  for (const [project, ports] of Object.entries(exposed)) {
+    if (!ports.length) continue;
+    const label = `${plural(ports.length, "port")} reachable from your network (${[...ports].sort((x, y) => x - y).join(", ")})`;
+    steps.push({ key: `${project}/exposed`, project, severity: "hold", reason: "exposed", label, action: { kind: "ports" }, recent: recentOf(project), order: 99 });
+  }
+  const rank = (s: NextStep) => (s.severity === "nogo" ? 0 : 1);
+  return steps
+    .sort((x, y) => rank(x) - rank(y) || y.recent - x.recent || x.project.localeCompare(y.project) || x.order - y.order)
+    .map((s) => ({ key: s.key, project: s.project, severity: s.severity, reason: s.reason, label: s.label, action: s.action }));
+}
+
+const DAY_MS = 86_400_000;
+
+/** Up for over a day with no commit since it started: probably left running by mistake. */
+export function leftRunning(startedAt: string | null | undefined, lastCommitDate: string | undefined, now: number = Date.now()): boolean {
+  if (!startedAt) return false;
+  const started = Date.parse(startedAt);
+  if (!(now - started > DAY_MS)) return false;
+  return !lastCommitDate || Date.parse(lastCommitDate) < started;
 }

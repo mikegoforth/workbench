@@ -5,7 +5,7 @@ import { Container, LoaderCircle, Play, RotateCw, Square, TriangleAlert, X } fro
 import { timeAgo } from "@/lib/format";
 import type { Tone } from "@/lib/status";
 import type { ComposeStack, DevService, DockerDaemon } from "@/lib/types";
-import { Badge, Button } from "./ui";
+import { Badge, Button, TextButton } from "./ui";
 
 // ---- Daemon ----
 
@@ -202,13 +202,9 @@ export function StackList({
                   ))}
                   {sorted.length > shown.length || expanded[key] ? (
                     <li className="px-3 py-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setExpanded((e) => ({ ...e, [key]: !e[key] }))}
-                        className="text-[12.5px] font-medium text-brand-text hover:underline"
-                      >
+                      <TextButton size="inherit" onClick={() => setExpanded((e) => ({ ...e, [key]: !e[key] }))} aria-expanded={!!expanded[key]} className="text-[12.5px]">
                         {expanded[key] ? "Show fewer" : `Show all ${sorted.length}`}
-                      </button>
+                      </TextButton>
                     </li>
                   ) : null}
                 </ul>

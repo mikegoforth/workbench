@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent }
 import { Sparkles, X } from "lucide-react";
 import { APP_VERSION, formatReleaseDate, releasesUpTo, type ChangeKind } from "@/lib/releaseNotes";
 import type { Tone } from "@/lib/status";
-import { Badge } from "./ui";
+import { Badge, Button } from "./ui";
 
 // Which version's notes were last opened. Unset on a first install, so a new
 // user isn't nudged; after an update it no longer matches, which shows the dot.
@@ -154,15 +154,7 @@ function ReleaseNotesDialog({ onClose }: { onClose: () => void }) {
               You&apos;re on Workbench <span className="tabular-nums">{APP_VERSION}</span>
             </p>
           </div>
-          <button
-            ref={closeButton}
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="-mr-2 grid size-8 shrink-0 place-items-center rounded-full text-fg-2 hover:bg-hover hover:text-fg"
-          >
-            <X aria-hidden size={18} />
-          </button>
+          <Button ref={closeButton} variant="plain" size="sm" icon={X} onClick={onClose} aria-label="Close" className="-mr-2" />
         </header>
 
         <div tabIndex={0} aria-label="Release notes" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 focus-visible:-outline-offset-2">

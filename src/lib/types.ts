@@ -62,6 +62,8 @@ export interface DevService {
   name: string;
   /** Container name; null when the service has no container yet. */
   container: string | null;
+  /** Full container id (what CPU and memory samples are keyed by); null with no container. */
+  containerId: string | null;
   /** Docker container state ("running", "exited", "restarting"…) or "not created". */
   state: string;
   /** The container's health check, if it has one. */
@@ -74,7 +76,13 @@ export interface DevService {
   finishedAt: string | null;
   /** Host ports published by this service. */
   ports: number[];
+  /** The ones of `ports` published beyond this machine (all interfaces or a non-loopback address). */
+  exposedPorts: number[];
   image: string | null;
+  /** Services of the same stack it depends on (compose `depends_on`); empty when none or unknown. */
+  dependsOn: string[];
+  /** Memory limit set in the compose file (`mem_limit` or `deploy.resources.limits.memory`), in bytes; null if none. */
+  memoryLimit: number | null;
 }
 
 /** A compose project (stack) that belongs to a workbench project. */
@@ -345,6 +353,79 @@ export interface PullRequests {
 
 export type PullRequestsErrorReason = "missing" | "signed-out" | "rate-limited" | "failed";
 
+// ---- Account (/api/account) ----
+
+/** Who's using Workbench, for the account menu. */
+export interface Account {
+  /** github: the account gh is signed in to. git: gh isn't signed in; git's user.name. none: neither is set. */
+  source: "github" | "git" | "none";
+  /** GitHub username. */
+  login: string | null;
+  name: string | null;
+  /** GitHub's avatar image (https://avatars.githubusercontent.com/…), when signed in. */
+  avatarUrl: string | null;
+}
+
+// ---- CI (/api/ci) ----
+
+/** A check that isn't passing. Passing, skipped and neutral checks are only counted. */
+export interface CiCheck {
+  name: string;
+  state: "failing" | "pending";
+  /** The check's page (GitHub, or the other CI's own site). */
+  url: string | null;
+  /** The GitHub Actions run behind it; null for other CI (commit statuses, other apps). */
+  run: { id: number; workflow: string; url: string; createdAt: string } | null;
+}
+
+/** One commit whose CI the page shows: a branch's head, or an open PR of yours. */
+export interface CiTarget {
+  /** Stable id, e.g. "owner/name branch:main" or "owner/name pr:12". */
+  key: string;
+  kind: "branch" | "pr";
+  /** owner/name */
+  repo: string;
+  /** The project folder the repo is checked out in, if any. */
+  project: string | null;
+  /** The branch (a PR's head branch). */
+  branch: string;
+  /** The repo's default branch. */
+  isDefault: boolean;
+  /** The branch checked out in the project folder. */
+  checkedOut: boolean;
+  /** For a PR, and for a branch whose head commit is also one of your open PRs. */
+  pr: { number: number; title: string; url: string } | null;
+  /** The commit's first line. */
+  title: string;
+  /** The commit's page on GitHub. */
+  url: string;
+  sha: string;
+  committedAt: string;
+  /** GitHub's combined state; null when the commit has no checks. */
+  state: CheckState | null;
+  /** Failing and still-running checks. */
+  checks: CiCheck[];
+  /** All checks on the commit, passing ones included. */
+  total: number;
+}
+
+export interface CiStatus {
+  /** The gh login these are for. */
+  viewer: string;
+  targets: CiTarget[];
+  /** Part of the result couldn't be read; the rest is here. */
+  warning: string | null;
+  fetchedAt: string;
+}
+
+/** Why CI couldn't be loaded or acted on. "expired": GitHub no longer has the run's logs. "unknown-run": not a failing run in the latest CI. */
+export type CiErrorReason = PullRequestsErrorReason | "expired" | "unknown-run";
+
+/** A failed run's log, as `gh run view --log-failed` prints it, grouped by job and step. */
+export interface CiLog {
+  groups: { job: string; step: string; lines: string[]; /** Earlier lines left out. */ omitted: number }[];
+}
+
 // ---- Scripts (/api/scripts) ----
 
 export interface ScriptStatus {
@@ -515,4 +596,26 @@ export interface PortsResult {
   /** A caveat about what couldn't be seen (other users' processes without admin rights). */
   note: string | null;
   scannedAt: string;
+}
+
+// ---- Syncing with the upstream (/api/git?view=compare) ----
+
+export interface CommitLine {
+  /** Abbreviated hash. */
+  hash: string;
+  subject: string;
+  author: string;
+}
+
+/** What a pull would bring in and what a push would send, for a preview before either. */
+export interface UpstreamCompare {
+  /** The current branch; null when HEAD is detached. */
+  branch: string | null;
+  /** e.g. "origin/main"; null when the branch was never pushed. */
+  upstream: string | null;
+  /** Up to 20 of each, newest first; the counts are the full numbers. */
+  incoming: CommitLine[];
+  outgoing: CommitLine[];
+  incomingCount: number;
+  outgoingCount: number;
 }

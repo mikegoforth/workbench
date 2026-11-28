@@ -29,7 +29,7 @@ import { LifecycleButton, RunPanel, useDevStatus } from "./DevEnvironment";
 import GitHubPanel from "./GitHubPanel";
 import HistoryPanel, { RecentCommits } from "./HistoryPanel";
 import ResumeSummary from "./ResumeSummary";
-import { Badge, Button, CiBadge, Menu, PageBody, Panel, PropertyList, StatusIcon, Tabs, tabPanelProps, TitleBar, type MenuItem, type TabItem } from "./ui";
+import { Badge, Button, CiBadge, Menu, PageBody, Panel, PropertyList, StatusIcon, TabPanel, Tabs, TabStrip, TitleBar, type MenuItem, type TabItem } from "./ui";
 import type { DetailTab } from "./model";
 import ReadmePanel from "./ReadmePanel";
 import ScriptsPanel from "./ScriptsPanel";
@@ -365,15 +365,15 @@ export default function ProjectDetail({
   );
 
   return (
-    <>
+    <Tabs label="Project sections" tabs={tabs} value={activeTab} onChange={onTab} shortcuts>
       <div className="sticky top-0 z-20">
         <TitleBar title={project.name} onBack={onBack} backLabel={`Back to ${backLabel}`} status={titleStatus} actions={actions} />
-        <Tabs label="Project sections" tabs={tabs} value={activeTab} onChange={onTab} idPrefix="project" shortcuts />
+        <TabStrip />
       </div>
       <PageBody>
         {(openError || stripError || sync.error) && <Banner>{openError ?? stripError ?? sync.error}</Banner>}
 
-        <div {...tabPanelProps(activeTab, "project")}>
+        <TabPanel id={activeTab}>
 
         {activeTab === "details" && (
           <div className="space-y-6">
@@ -397,6 +397,7 @@ export default function ProjectDetail({
                   onPull={onPull}
                   onLogs={() => onTab("logs")}
                   onChanges={isGit ? () => onTab("changes") : undefined}
+                  onUpdate={onUpdate}
                 />
                 <RunPanel dev={dev} dockerStarting={dockerStarting} onStartDocker={onStartDocker} />
                 {isGit && notesCard}
@@ -442,6 +443,7 @@ export default function ProjectDetail({
                 onPull={onPull}
                 onLogs={() => onTab("logs")}
                 onChanges={isGit ? () => onTab("changes") : undefined}
+                onUpdate={onUpdate}
               />
             </div>
           </div>
@@ -455,7 +457,7 @@ export default function ProjectDetail({
 
         {activeTab === "readme" && <ReadmePanel projectName={project.name} repoUrl={project.repoUrl} />}
 
-        </div>
+        </TabPanel>
 
         {/* Keyboard hints: only where there's a keyboard to use them. */}
         <p className="mt-6 hidden text-[12px] text-fg-3 sm:block">
@@ -469,6 +471,6 @@ export default function ProjectDetail({
           · <span className="font-mono">J</span>/<span className="font-mono">K</span> next / previous project · <span className="font-mono">Esc</span> back
         </p>
       </PageBody>
-    </>
+    </Tabs>
   );
 }

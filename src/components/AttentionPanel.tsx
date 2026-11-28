@@ -7,6 +7,7 @@ import { plural } from "@/lib/format";
 import { openInEditor } from "@/lib/openInEditor";
 import type { ProjectInfo, SetupCheck } from "@/lib/types";
 import type { DevControls } from "./DevEnvironment";
+import SyncButton from "./SyncButton";
 import { Button, LinkButton, Panel } from "./ui";
 import { useAppLabels } from "./usePreferences";
 
@@ -48,6 +49,7 @@ export default function AttentionPanel({
   onPull,
   onLogs,
   onChanges,
+  onUpdate,
   className = "",
 }: {
   project: ProjectInfo;
@@ -59,6 +61,8 @@ export default function AttentionPanel({
   onLogs?: () => void;
   /** Open the project's changed files. */
   onChanges?: () => void;
+  /** Takes the rescanned project after a rebase, push or undo. */
+  onUpdate?: (project: ProjectInfo) => void;
   className?: string;
 }) {
   const { editor } = useAppLabels();
@@ -122,8 +126,10 @@ export default function AttentionPanel({
               title={r.label}
               detail={
                 r.id === "ahead"
-                  ? "Push from a terminal when it's ready."
-                  : r.id === "behind"
+                  ? "Push sends them to the remote; it's never forced."
+                  : r.id === "diverged"
+                    ? "Rebase replays your commits on top of the remote's, then you push. Nothing on the remote changes until you do."
+                    : r.id === "behind"
                     ? "Pull only fast-forwards; it never merges."
                     : r.action?.kind === "logs"
                       ? "A container is failing its health check, restarting in a loop, or exited with an error."
@@ -141,6 +147,8 @@ export default function AttentionPanel({
                   >
                     {pullPending ? "Pulling" : "Pull"}
                   </Button>
+                ) : (r.action?.kind === "rebase" || r.action?.kind === "push") && onUpdate ? (
+                  <SyncButton project={project.name} kind={r.action.kind} onDone={onUpdate} />
                 ) : r.action?.kind === "link" ? (
                   <LinkButton size="sm" icon={ExternalLink} href={r.action.href}>
                     {r.action.label}

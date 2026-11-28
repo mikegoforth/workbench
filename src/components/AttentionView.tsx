@@ -2,7 +2,8 @@
 
 import { CircleCheck, ExternalLink, LoaderCircle, RefreshCw, ScrollText } from "lucide-react";
 import { ageShort } from "@/lib/format";
-import { Button, Card, CardHeader, CiBadge, EmptyState, LinkButton, PageBody, ReasonBadge, StatusIcon, TABLE, TD, TH, TitleBar, TR } from "./ui";
+import { Button, Card, CardHeader, CiBadge, EmptyState, LinkButton, PageBody, ReasonBadge, StatusIcon, TABLE, TD, TextButton, TH, TitleBar, TR } from "./ui";
+import SyncButton from "./SyncButton";
 import type { Ctx, Item } from "./model";
 import { rowOpener } from "./ProjectsView";
 
@@ -24,6 +25,8 @@ export function ReasonActions({ item, ctx }: { item: Item; ctx: Ctx }) {
           <Button key={r.id} size="sm" icon={pulling ? LoaderCircle : undefined} spin={pulling} disabled={pulling} onClick={() => ctx.actions.pull(p.name)} title="git pull --ff-only">
             {pulling ? "Pulling" : "Pull"}
           </Button>
+        ) : r.action?.kind === "rebase" || r.action?.kind === "push" ? (
+          <SyncButton key={r.id} project={p.name} kind={r.action.kind} onDone={ctx.actions.replaceProject} />
         ) : r.action?.kind === "link" ? (
           <LinkButton key={r.id} size="sm" icon={ExternalLink} href={r.action.href}>
             {r.action.label}
@@ -71,9 +74,9 @@ function IssueTable({ items, ctx, parked }: { items: Item[]; ctx: Ctx; parked: b
                   <StatusIcon status={status} />
                 </td>
                 <td className={TD}>
-                  <button type="button" onClick={() => a.open(p.name)} className="text-left font-medium wrap-break-word text-brand-text hover:underline">
+                  <TextButton size="inherit" onClick={() => a.open(p.name)} className="wrap-break-word">
                     {p.name}
-                  </button>
+                  </TextButton>
                   <span className="block font-mono text-[12px] text-fg-3">{p.branch}</span>
                 </td>
                 <td className={TD}>

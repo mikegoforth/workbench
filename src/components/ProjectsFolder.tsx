@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { FolderCog, FolderSearch, LoaderCircle, ScanSearch } from "lucide-react";
 import type { DiscoveredRoot, DiscoveryResult, ProjectsDirInfo } from "@/lib/types";
-import { Badge, Button, EmptyState, Panel } from "./ui";
+import { Badge, Button, EmptyState, Panel, TextButton } from "./ui";
 
 const SOURCE_LABEL: Record<ProjectsDirInfo["source"], string> = {
   settings: "Saved in Workbench",
@@ -243,9 +243,9 @@ function RootRow({
             {names.length > SAMPLE && (
               <>
                 {" "}
-                <button type="button" onClick={onToggle} className="text-brand-text hover:underline" aria-expanded={expanded}>
+                <TextButton size="inherit" onClick={onToggle} aria-expanded={expanded} className="font-normal">
                   {expanded ? "show fewer" : `+${names.length - SAMPLE} more`}
-                </button>
+                </TextButton>
               </>
             )}
           </p>
