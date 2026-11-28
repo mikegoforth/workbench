@@ -8,7 +8,7 @@ import type { Tone } from "@/lib/status";
 import type { ComposeStack, ContainerLogLine, DevService, DevStatus, PortsResult } from "@/lib/types";
 import { serviceState } from "../Docker";
 import type { Ctx, Item } from "../model";
-import { Button, Card } from "../ui";
+import { Button, Card, TextButton } from "../ui";
 import type { UsageSample } from "./data";
 import { PortChip, TONE_TEXT, ToneIcon, devCommand, portUrls, urlPort } from "./parts";
 
@@ -179,9 +179,7 @@ function ServiceDetail({
           <Card className="overflow-hidden rounded-2xl">
             <div className="flex items-center justify-between border-b border-line px-5 py-3">
               <h3 className="text-[15px] font-medium">Recent output</h3>
-              <button type="button" onClick={() => ctx.actions.openTab(project, "logs")} className="text-[13px] font-medium text-brand-text hover:underline">
-                All logs
-              </button>
+              <TextButton onClick={() => ctx.actions.openTab(project, "logs")}>All logs</TextButton>
             </div>
             <div className="bg-term px-5 py-3 font-mono text-[12px] leading-relaxed text-term-fg">
               {tail.length === 0 ? (

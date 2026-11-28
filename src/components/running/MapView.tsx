@@ -9,7 +9,7 @@ import type { ComposeStack, PortsResult } from "@/lib/types";
 import { serviceState } from "../Docker";
 import type { Ctx, Item } from "../model";
 import { useServer } from "../ServersView";
-import { Button, Card, StatusIcon } from "../ui";
+import { Button, Card, StatusIcon, TextButton } from "../ui";
 import { ProcessNode, ServiceNode, devCommand, portUrls, urlPort } from "./parts";
 
 /** The faint dot grid behind a stack, like a canvas. */
@@ -55,9 +55,9 @@ function Lane({ item, ctx, ports, urls }: { item: Item; ctx: Ctx; ports: PortsRe
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3">
         <StatusIcon status={status} />
         <h2 className="text-[16px] font-medium">
-          <button type="button" onClick={() => ctx.actions.open(p.name)} className="text-brand-text hover:underline">
+          <TextButton size="inherit" onClick={() => ctx.actions.open(p.name)}>
             {p.name}
-          </button>
+          </TextButton>
         </h2>
         {p.branch && <span className="rounded-full bg-subtle px-2 py-0.5 font-mono text-[12px] text-fg-2">{p.branch}</span>}
         {p.hidden && <span className="text-[12px] text-fg-3">hidden</span>}

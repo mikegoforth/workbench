@@ -8,7 +8,7 @@ import type { PortsResult } from "@/lib/types";
 import { serviceState } from "../Docker";
 import type { Ctx, Item } from "../model";
 import { useServer } from "../ServersView";
-import { Button, Card, StatusIcon } from "../ui";
+import { Button, Card, StatusIcon, TextButton } from "../ui";
 import { PortChip, TONE_TEXT, ToneIcon, devCommand, portUrls, urlPort } from "./parts";
 
 /** One card per running project: its processes and containers as a list, problems on top, actions at the foot. */
@@ -39,9 +39,9 @@ function ProjectCard({ item, ctx, ports, urls }: { item: Item; ctx: Ctx; ports: 
       <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
         <StatusIcon status={status} />
         <h2 className="min-w-0 truncate text-[16px] font-medium">
-          <button type="button" onClick={() => ctx.actions.open(p.name)} className="text-brand-text hover:underline">
+          <TextButton size="inherit" onClick={() => ctx.actions.open(p.name)}>
             {p.name}
-          </button>
+          </TextButton>
         </h2>
         {p.branch && <span className="min-w-0 truncate rounded-full bg-subtle px-2 py-0.5 font-mono text-[12px] text-fg-2">{p.branch}</span>}
         {starts[0] && <span className="ml-auto shrink-0 text-[12px] text-fg-2">up {ageShort(starts[0])}</span>}

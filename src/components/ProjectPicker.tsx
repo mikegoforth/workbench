@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, EyeOff, LayoutDashboard, Search, X } from "lucide-react";
 import { ageShort } from "@/lib/format";
-import { Kbd, StatusIcon } from "./ui";
+import { Button, Kbd, StatusIcon } from "./ui";
 import { VIEW_TITLE, VIEWS, type Item, type View } from "./model";
 
 type Row = { kind: "page"; view: View } | { kind: "project"; item: Item };
@@ -78,9 +78,7 @@ export default function ProjectPicker({
       <div role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[76vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg bg-surface shadow-pop">
         <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
           <h2 className="text-[18px] font-normal text-fg">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-full text-fg-2 hover:bg-hover">
-            <X aria-hidden size={18} />
-          </button>
+          <Button variant="plain" size="sm" icon={X} onClick={onClose} aria-label="Close" />
         </div>
         <div className="px-5 pb-3">
           <label className="flex h-10 items-center gap-2.5 rounded border border-line px-3 focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">

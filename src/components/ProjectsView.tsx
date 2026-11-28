@@ -34,6 +34,7 @@ import {
   SyncValue,
   TABLE,
   TD,
+  TextButton,
   TH,
   TitleBar,
   TR,
@@ -239,9 +240,9 @@ export default function ProjectsView({
                       </td>
                       <td className={TD}>
                         <span className="flex items-center gap-2">
-                          <button type="button" onClick={() => a.open(p.name)} className="text-left font-medium wrap-break-word text-brand-text hover:underline">
+                          <TextButton size="inherit" onClick={() => a.open(p.name)} className="wrap-break-word">
                             {p.name}
-                          </button>
+                          </TextButton>
                           {p.notes?.trim() && <StickyNote aria-label="Has notes" size={13} className="shrink-0 text-fg-3" />}
                         </span>
                       </td>

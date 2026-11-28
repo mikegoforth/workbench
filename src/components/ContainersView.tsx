@@ -6,7 +6,7 @@ import { ageShort, formatBytes, plural, timeAgo } from "@/lib/format";
 import type { Tone } from "@/lib/status";
 import type { ContainerGroup, ContainerRow, ContainersList, ContainersUsage, ContainerStackGroup } from "@/lib/types";
 import { DockerNotice, serviceState } from "./Docker";
-import { Badge, Button, Card, Chip, EmptyState, FilterBar, PageBody, TABLE, TD, TH, TitleBar } from "./ui";
+import { Badge, Button, Card, Chip, EmptyState, FilterBar, PageBody, TABLE, TD, TextButton, TH, TitleBar } from "./ui";
 import type { Ctx } from "./model";
 
 const POLL_MS = 5000;
@@ -415,9 +415,9 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                             {g.project !== null ? (
                               <>
                                 <FolderGit2 aria-hidden size={16} strokeWidth={2} className="shrink-0 text-fg-3" />
-                                <button type="button" onClick={() => ctx.actions.open(g.project!)} className="text-[14px] font-medium text-brand-text hover:underline" title={`Open ${g.project}`}>
+                                <TextButton size="inherit" onClick={() => ctx.actions.open(g.project!)} className="text-[14px]" title={`Open ${g.project}`}>
                                   {g.project}
-                                </button>
+                                </TextButton>
                                 {hiddenNames.has(g.project) && <span className="text-[12px] text-fg-3">hidden</span>}
                               </>
                             ) : (

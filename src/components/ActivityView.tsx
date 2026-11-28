@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 import { GitCommitHorizontal } from "lucide-react";
 import { dayBucket, timeAgo } from "@/lib/format";
 import { changedCount } from "@/lib/status";
-import { Card, EmptyState, FilterBar, PageBody, TABLE, TD, TH, TitleBar, TR } from "./ui";
+import { Card, EmptyState, FilterBar, PageBody, TABLE, TD, TextButton, TH, TitleBar, TR } from "./ui";
 import type { Ctx, Item } from "./model";
 import { matchesQuery } from "./projectQuery";
 import { rowOpener } from "./ProjectsView";
@@ -72,9 +72,9 @@ export default function ActivityView({ ctx, items }: { ctx: Ctx; items: Item[] }
                           {timeAgo(p.lastCommitDate!)}
                         </td>
                         <td className={TD}>
-                          <button type="button" onClick={() => ctx.actions.open(p.name)} className="text-left font-medium wrap-break-word text-brand-text hover:underline">
+                          <TextButton size="inherit" onClick={() => ctx.actions.open(p.name)} className="wrap-break-word">
                             {p.name}
-                          </button>
+                          </TextButton>
                         </td>
                         <td className={TD}>
                           <span className="line-clamp-2 text-fg" title={p.lastCommitMessage}>

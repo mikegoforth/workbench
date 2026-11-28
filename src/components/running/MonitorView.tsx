@@ -6,7 +6,7 @@ import { portNotes } from "@/lib/runningInsights";
 import type { ContainersUsage, DevService, DevStatus, PortsResult } from "@/lib/types";
 import { serviceState } from "../Docker";
 import type { Ctx, Item } from "../model";
-import { Card, TABLE, TD, TH } from "../ui";
+import { Card, TABLE, TD, TextButton, TH } from "../ui";
 import type { UsageSample } from "./data";
 import { PortChip, TONE_TEXT, ToneIcon, devCommand, portUrls } from "./parts";
 
@@ -83,9 +83,9 @@ export default function MonitorView({ ctx, items, devs, usage, ports, colors }: 
                       <th scope="rowgroup" colSpan={2} className={`${TD} pl-4 text-left font-medium`}>
                         <span className="inline-flex items-center gap-2">
                           <span aria-hidden className="size-2.5 rounded-full" style={{ background: colors.get(p.name) }} />
-                          <button type="button" onClick={() => ctx.actions.open(p.name)} className="text-brand-text hover:underline">
+                          <TextButton size="inherit" onClick={() => ctx.actions.open(p.name)}>
                             {p.name}
-                          </button>
+                          </TextButton>
                         </span>
                       </th>
                       <td className={`${TD} text-fg-2 tabular-nums`}>{usage.latest ? `${p.cpu.toFixed(1)}%` : "—"}</td>

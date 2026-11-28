@@ -157,14 +157,7 @@ function ThemePicker({ current, onClose }: { current: ThemePref; onClose: (chose
           <h2 id="theme-picker-title" className="text-[17px] font-medium text-fg">
             Color theme
           </h2>
-          <button
-            type="button"
-            onClick={() => onClose(null)}
-            aria-label="Close"
-            className="-mr-1.5 grid size-8 place-items-center rounded-full text-fg-2 hover:bg-hover hover:text-fg"
-          >
-            <X aria-hidden size={18} />
-          </button>
+          <Button variant="plain" size="sm" icon={X} onClick={() => onClose(null)} aria-label="Close" className="-mr-1.5" />
         </div>
         <div className="px-5 pb-3">
           <label className="flex h-10 items-center gap-2.5 rounded-lg bg-subtle px-3 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand">
