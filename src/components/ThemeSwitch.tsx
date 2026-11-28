@@ -17,17 +17,13 @@ function subscribe(onChange: () => void) {
 }
 
 const prefersDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
-const prefLabel = (pref: ThemePref) => (pref === "system" ? "Follow system" : themeInfo(pref).label);
+export const prefLabel = (pref: ThemePref) => (pref === "system" ? "Follow system" : themeInfo(pref).label);
 
 /**
- * Color theme button in the top bar. Opens a picker like VS Code's: arrow
- * through the themes to preview each one live, Enter (or a click) keeps it,
- * Esc puts the previous one back.
+ * While the theme follows the system, switch along with it live (macOS going
+ * dark at sunset). Mount once, somewhere that's always on screen: the account menu.
  */
-export default function ThemeSwitch() {
-  const { pref, open, picker } = useThemeChooser();
-
-  // While following the system, follow it live.
+export function useFollowSystemTheme(pref: ThemePref) {
   useEffect(() => {
     if (pref !== "system") return;
     const media = matchMedia("(prefers-color-scheme: dark)");
@@ -35,26 +31,11 @@ export default function ThemeSwitch() {
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, [pref]);
-
-  return (
-    <>
-      <Button
-        variant="plain"
-        size="md"
-        icon={Palette}
-        onClick={open}
-        aria-haspopup="dialog"
-        aria-label={`Color theme: ${prefLabel(pref)}`}
-        title={`Color theme: ${prefLabel(pref)}`}
-      />
-      {picker}
-    </>
-  );
 }
 
 /**
  * The current theme, as Preferences shows it: its colors, name and
- * description, with a button that opens the same picker as the top bar's.
+ * description, with a button that opens the same picker as the account menu's.
  */
 export function ThemeSetting() {
   const { pref, open, picker } = useThemeChooser();
@@ -84,8 +65,13 @@ function subscribeToScheme(onChange: () => void) {
   return () => media.removeEventListener("change", onChange);
 }
 
-/** The saved theme and the picker that changes it; every chooser on the page stays in step. */
-function useThemeChooser() {
+/**
+ * The saved theme and the picker that changes it (render `picker`, call
+ * `open`): a picker like VS Code's, where arrowing through the themes previews
+ * each one live, Enter (or a click) keeps it and Esc puts the previous one
+ * back. Every chooser on the page stays in step.
+ */
+export function useThemeChooser() {
   // Server renders "system"; the stored choice takes over after hydration.
   const pref = useSyncExternalStore(subscribe, readThemePref, () => "system" as ThemePref);
   const [isOpen, setOpen] = useState(false);
@@ -157,14 +143,7 @@ function ThemePicker({ current, onClose }: { current: ThemePref; onClose: (chose
           <h2 id="theme-picker-title" className="text-[17px] font-medium text-fg">
             Color theme
           </h2>
-          <button
-            type="button"
-            onClick={() => onClose(null)}
-            aria-label="Close"
-            className="-mr-1.5 grid size-8 place-items-center rounded-full text-fg-2 hover:bg-hover hover:text-fg"
-          >
-            <X aria-hidden size={18} />
-          </button>
+          <Button variant="plain" size="sm" icon={X} onClick={() => onClose(null)} aria-label="Close" className="-mr-1.5" />
         </div>
         <div className="px-5 pb-3">
           <label className="flex h-10 items-center gap-2.5 rounded-lg bg-subtle px-3 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand">

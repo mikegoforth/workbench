@@ -1,14 +1,31 @@
 "use client";
 
 import {
+  createContext,
+  use,
   useEffect,
   useRef,
-  useState,
   type AnchorHTMLAttributes,
-  type ButtonHTMLAttributes,
   type HTMLAttributes,
+  type ReactElement,
   type ReactNode,
 } from "react";
+import {
+  Button as HeroButton,
+  Chip as HeroChip,
+  Dropdown,
+  Kbd as HeroKbd,
+  Label,
+  SearchField,
+  Tabs as HeroTabs,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
+  buttonVariants,
+  type ButtonProps as HeroButtonProps,
+} from "@heroui/react";
+import { linkVariants } from "@heroui/styles";
+import { Button as AriaButton, type ButtonProps as AriaButtonProps } from "react-aria-components";
 import {
   ArrowDown,
   ArrowLeft,
@@ -18,57 +35,91 @@ import {
   CircleAlert,
   CircleCheck,
   CirclePause,
-  ListFilter,
   TriangleAlert,
-  X,
   type LucideIcon,
 } from "lucide-react";
 import type { Reason } from "@/lib/attention";
 import { SEVERITY_TONE, type Status, type Tone } from "@/lib/status";
 import type { CheckState, OverviewEntry } from "@/lib/types";
 import { useShortcut } from "@/lib/useShortcut";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 // Cloud-console primitives: buttons, status, cards, title bars, tables, menus.
+// Buttons, toggles and key caps are HeroUI (React Aria) components, colored by the
+// active theme through the token bridge in globals.css.
 
 // ---- Buttons ----
 
-/** primary: filled blue. secondary: outlined, blue text. ghost: blue text button. plain: grey icon/text button. */
+/** primary: filled accent. secondary: tinted, accent text. ghost: accent text. plain: grey icon/text. danger: tinted red. */
 type Variant = "primary" | "secondary" | "ghost" | "plain" | "danger";
 type Size = "sm" | "md";
 
-const VARIANT: Record<Variant, string> = {
-  primary: "bg-brand text-on-brand hover:bg-brand-hover hover:shadow-card",
-  secondary: "border border-line bg-surface text-brand-text hover:border-brand-line hover:bg-brand-soft",
-  ghost: "text-brand-text hover:bg-brand-soft",
-  plain: "text-fg-2 hover:bg-hover hover:text-fg",
-  danger: "border border-line bg-surface text-bad hover:border-bad-line hover:bg-bad-soft",
-};
-const SIZE: Record<Size, string> = {
-  sm: "h-8 gap-1.5 px-3 text-[13px]",
-  md: "h-9 gap-2 px-3.5 text-[13.5px]",
-};
-const ICON_SIZE: Record<Size, string> = { sm: "size-8", md: "size-9" };
+const HERO_VARIANT = {
+  primary: "primary",
+  secondary: "secondary",
+  ghost: "ghost",
+  plain: "ghost",
+  danger: "danger-soft",
+} as const satisfies Record<Variant, HeroButtonProps["variant"]>;
 
+/** HeroUI's ghost is neutral; ours is an accent-colored action (the title bar's text buttons). */
+const VARIANT_CLASS: Record<Variant, string> = { primary: "", secondary: "", ghost: "text-brand-text", plain: "", danger: "" };
+
+/** HeroUI button classes, for an element that isn't a <Button> (e.g. a plain <a>). */
 export function buttonClass(variant: Variant = "secondary", size: Size = "md", iconOnly = false) {
-  return `inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-    iconOnly ? `rounded-full ${ICON_SIZE[size]}` : `rounded ${SIZE[size]}`
-  } ${VARIANT[variant]}`;
+  return `${buttonVariants({ variant: HERO_VARIANT[variant], size, isIconOnly: iconOnly })} ${VARIANT_CLASS[variant]}`;
 }
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+/**
+ * React Aria buttons don't render a `title` attribute, so show it as a HeroUI
+ * tooltip: on hover and on keyboard focus, which a title never did.
+ */
+function WithTooltip({ title, children }: { title?: string; children: ReactElement }) {
+  if (!title) return children;
+  return (
+    <Tooltip>
+      {children}
+      <Tooltip.Content>{title}</Tooltip.Content>
+    </Tooltip>
+  );
+}
+
+type ButtonProps = Pick<
+  HeroButtonProps,
+  "ref" | "type" | "form" | "id" | "autoFocus" | "aria-label" | "aria-describedby" | "aria-haspopup" | "aria-expanded" | "aria-controls" | "aria-pressed"
+> & {
   variant?: Variant;
   size?: Size;
   icon?: LucideIcon;
+  /** Spins the icon. With `disabled`, the button is pending instead: it keeps focus and its tooltip, and is announced as busy. */
   spin?: boolean;
+  /** Runs on HeroUI's onPress: mouse, touch, Enter and Space alike. The click doesn't bubble to parent handlers. */
+  onClick?: () => void;
+  disabled?: boolean;
+  /** Shown as a tooltip; also the accessible name of an icon-only button with no aria-label. */
+  title?: string;
+  className?: string;
+  children?: ReactNode;
 };
 
-export function Button({ variant, size = "md", icon: Icon, spin, children, className = "", ...rest }: ButtonProps) {
+export function Button({ variant = "secondary", size = "md", icon: Icon, spin = false, onClick, disabled = false, title, className = "", children, ...rest }: ButtonProps) {
+  const pending = spin && disabled;
   return (
-    <button type="button" className={`${buttonClass(variant, size, !children)} ${className}`} {...rest}>
-      {Icon && <Icon aria-hidden size={size === "sm" ? 15 : 17} strokeWidth={2} className={`shrink-0 ${spin ? "animate-spin" : ""}`} />}
-      {children}
-    </button>
+    <WithTooltip title={title}>
+      <HeroButton
+        {...rest}
+        aria-label={rest["aria-label"] ?? (children ? undefined : title)}
+        variant={HERO_VARIANT[variant]}
+        size={size}
+        isIconOnly={!children}
+        isDisabled={disabled && !pending}
+        isPending={pending}
+        onPress={onClick}
+        className={`${VARIANT_CLASS[variant]} ${className}`}
+      >
+        {Icon && <Icon aria-hidden strokeWidth={2} className={spin ? "animate-spin" : undefined} />}
+        {children}
+      </HeroButton>
+    </WithTooltip>
   );
 }
 
@@ -78,34 +129,58 @@ type LinkButtonProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
   icon?: LucideIcon;
 };
 
-/** An external link that looks like a button; always opens in a new tab. */
+/** An external link that looks like a button (HeroUI button classes on a real <a>); always opens in a new tab. */
 export function LinkButton({ variant, size = "md", icon: Icon, children, className = "", ...rest }: LinkButtonProps) {
   return (
     <a target="_blank" rel="noopener noreferrer" className={`${buttonClass(variant, size, !children)} ${className}`} {...rest}>
-      {Icon && <Icon aria-hidden size={size === "sm" ? 15 : 17} strokeWidth={2} className="shrink-0" />}
+      {Icon && <Icon aria-hidden strokeWidth={2} />}
       {children}
     </a>
   );
 }
 
-/** A blue inline text action ("View all", "Show all 78"). */
-export function TextButton({ children, className = "", ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+type TextButtonProps = Pick<AriaButtonProps, "aria-label" | "aria-expanded" | "aria-controls"> & {
+  onClick?: () => void;
+  disabled?: boolean;
+  /** sm: 13px, for card and list actions. inherit: the surrounding text's size, for names in tables and sentences. */
+  size?: "sm" | "inherit";
+  /** Shown as a tooltip. */
+  title?: string;
+  className?: string;
+  children: ReactNode;
+};
+
+/**
+ * A blue inline text action ("View all", "Show all 78") or a name that opens
+ * something (a project, a tab): a React Aria button wearing HeroUI's link style,
+ * so it reads as text, not a pill. Long text wraps; add `block truncate` to clip it.
+ */
+export function TextButton({ onClick, disabled, size = "sm", title, className = "", children, ...rest }: TextButtonProps) {
   return (
-    <button type="button" className={`text-[13px] font-medium text-brand-text hover:underline hover:underline-offset-3 ${className}`} {...rest}>
-      {children}
-    </button>
+    <WithTooltip title={title}>
+      <AriaButton
+        {...rest}
+        onPress={onClick}
+        isDisabled={disabled}
+        className={`${linkVariants().base()} text-left text-brand-text disabled:status-disabled ${size === "sm" ? "text-[13px]" : ""} ${className}`}
+      >
+        {children}
+      </AriaButton>
+    </WithTooltip>
   );
 }
 
 // ---- Status ----
 
-const BADGE_TONE: Record<Tone, string> = {
-  neutral: "border-line bg-subtle text-fg-2",
-  ok: "border-ok-line bg-ok-soft text-ok",
-  warn: "border-warn-line bg-warn-soft text-warn",
-  bad: "border-bad-line bg-bad-soft text-bad",
-  info: "border-brand-line bg-brand-soft text-brand-text",
-};
+/** Our tones as HeroUI Chip colors (soft variant: a tint of the color, text in it). */
+const CHIP_COLOR = {
+  neutral: "default",
+  ok: "success",
+  warn: "warning",
+  bad: "danger",
+  info: "accent",
+} as const satisfies Record<Tone, "default" | "success" | "warning" | "danger" | "accent">;
+
 const DOT_TONE: Record<Tone, string> = {
   neutral: "bg-fg-3",
   ok: "bg-ok-dot",
@@ -141,25 +216,20 @@ export function Badge({
   children: ReactNode;
 }) {
   return (
-    <span
-      title={title}
-      className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[12px] leading-none font-medium whitespace-nowrap ${BADGE_TONE[tone]} ${className}`}
-    >
+    <HeroChip color={CHIP_COLOR[tone]} variant="soft" title={title} className={`shrink-0 gap-1.5 whitespace-nowrap ${className}`}>
       {dot && <StatusDot tone={tone} pulse={pulse} className="size-1.5!" />}
       {Icon && <Icon aria-hidden size={12} strokeWidth={2.25} className="shrink-0" />}
       {children}
-    </span>
+    </HeroChip>
   );
 }
 
 /** A count in a small pill, next to a heading, tab or nav label. */
 export function Count({ children, tone = "neutral" }: { children: ReactNode; tone?: Tone }) {
   return (
-    <span
-      className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border px-1.5 text-[11px] leading-none font-medium tabular-nums ${BADGE_TONE[tone]}`}
-    >
+    <HeroChip size="sm" color={CHIP_COLOR[tone]} variant="soft" className="min-w-5 justify-center tabular-nums">
       {children}
-    </span>
+    </HeroChip>
   );
 }
 
@@ -229,8 +299,9 @@ export function ChecksBadge({ state }: { state: CheckState | null }) {
 // ---- Page structure ----
 
 /**
- * The console title bar: optional back arrow, the page title, then the page's
- * actions as a row of text buttons right beside it.
+ * The console title bar: optional back arrow, the page title and its status on
+ * the left; the page's actions at the far right (under the title when it wraps,
+ * on phones).
  */
 export function TitleBar({
   title,
@@ -252,7 +323,7 @@ export function TitleBar({
         <h1 className="min-w-0 text-[22px] leading-tight font-normal wrap-break-word text-fg">{title}</h1>
         {status}
       </div>
-      {actions && <div className="-ml-2 flex flex-wrap items-center gap-0.5">{actions}</div>}
+      {actions && <div className="-ml-2 flex flex-wrap items-center gap-0.5 sm:-mr-2 sm:ml-auto sm:justify-end">{actions}</div>}
     </div>
   );
 }
@@ -373,11 +444,7 @@ export function ShowAll({
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
-  return (
-    <kbd className="inline-flex h-5 items-center rounded border border-line bg-subtle px-1.5 font-mono text-[11px] leading-none text-fg-3">
-      {children}
-    </kbd>
-  );
+  return <HeroKbd>{children}</HeroKbd>;
 }
 
 export function EmptyState({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children?: ReactNode }) {
@@ -401,117 +468,102 @@ export interface TabItem<T extends string> {
   countTone?: Tone;
 }
 
-const DEFAULT_TAB_PREFIX = "tabs";
-
-/** The id of a tab button rendered by <Tabs idPrefix={idPrefix}>. */
-export const tabId = (id: string, idPrefix = DEFAULT_TAB_PREFIX) => `${idPrefix}-tab-${id}`;
-
-/** The id <Tabs idPrefix={idPrefix}> expects on the panel showing tab `id` (its aria-controls). */
-export const tabPanelId = (id: string, idPrefix = DEFAULT_TAB_PREFIX) => `${idPrefix}-panel-${id}`;
+const TabSet = createContext<{ tabs: TabItem<string>[]; value: string; label: string }>({ tabs: [], value: "", label: "" });
 
 /**
- * Spread on the element that shows the active tab's content, so it's announced
- * as that tab's panel: `<div {...tabPanelProps(activeTab, "project")}>`.
- */
-export function tabPanelProps(id: string, idPrefix = DEFAULT_TAB_PREFIX) {
-  return { id: tabPanelId(id, idPrefix), role: "tabpanel", "aria-labelledby": tabId(id, idPrefix) } as const;
-}
-
-/**
- * Resource tabs: blue text and underline on the active one. A WAI-ARIA tab list:
- * only the active tab is in the tab order; Left/Right/Home/End move and select.
- * With `shortcuts`, [ and ] select the previous/next tab from anywhere on the
- * page (unless the user is typing in a field).
+ * Resource tabs: HeroUI Tabs in the underline style. Wrap everything from the
+ * strip to the content, so the strip (<TabStrip />, e.g. in a sticky header) and
+ * the content (<TabPanel>, in the page body) are one tab set: the tabs control
+ * the panel, and Left/Right/Home/End move and select. With `shortcuts`, [ and ]
+ * select the previous/next tab from anywhere on the page (unless the user is
+ * typing in a field).
  */
 export function Tabs<T extends string>({
   tabs,
   value,
   onChange,
   label,
-  idPrefix = DEFAULT_TAB_PREFIX,
   shortcuts = false,
+  children,
 }: {
   tabs: TabItem<T>[];
   value: T;
   onChange: (id: T) => void;
   label: string;
-  /** Prefix for the tab and panel ids; see tabPanelProps. */
-  idPrefix?: string;
-  /** Bind [ and ] to the previous/next tab. Use on one tab list per page. */
+  /** Bind [ and ] to the previous/next tab. Use on one tab set per page. */
   shortcuts?: boolean;
+  children: ReactNode;
 }) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const found = tabs.findIndex((t) => t.id === value);
-  // The tab that takes focus from the keyboard: the active one, else the first.
-  const current = Math.max(0, found);
-
-  const select = (index: number, focus: boolean) => {
-    if (tabs.length === 0) return;
-    const i = (index + tabs.length) % tabs.length;
-    if (focus) listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[i]?.focus();
-    if (tabs[i].id !== value) onChange(tabs[i].id);
-  };
-
-  useShortcut(["[", "]"], (e) => select(current + (e.key === "]" ? 1 : -1), false), { enabled: shortcuts });
-
-  // Keep the active tab in view when the strip scrolls sideways (phones).
-  useEffect(() => {
-    const list = listRef.current;
-    const tab = list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    if (!list || !tab) return;
-    const box = list.getBoundingClientRect();
-    const r = tab.getBoundingClientRect();
-    if (r.left < box.left) list.scrollLeft += r.left - box.left - 8;
-    else if (r.right > box.right) list.scrollLeft += r.right - box.right + 8;
-  }, [value]);
-
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
-    const next = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: tabs.length - 1 }[e.key];
-    if (next === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
-    e.preventDefault();
-    select(next, true);
-  };
-
+  const current = Math.max(0, tabs.findIndex((t) => t.id === value));
+  useShortcut(
+    ["[", "]"],
+    (e) => {
+      if (tabs.length === 0) return;
+      const next = tabs[(current + (e.key === "]" ? 1 : -1) + tabs.length) % tabs.length];
+      if (next.id !== value) onChange(next.id);
+    },
+    { enabled: shortcuts }
+  );
   return (
-    <div
-      ref={listRef}
-      role="tablist"
-      aria-label={label}
-      aria-keyshortcuts={shortcuts ? "[ ]" : undefined}
-      // The baseline is an inset shadow, not a border, and the active underline
-      // sits inside its tab, so nothing pokes out of the scroll box (no stray
-      // vertical scrollbar). Sideways it still scrolls, with a quiet scrollbar.
-      className="flex overflow-x-auto overflow-y-hidden bg-surface px-1 shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] sm:px-3 sm:[scrollbar-width:thin]"
-    >
-      {tabs.map((t, i) => {
-        const active = i === found;
-        return (
-          <button
-            key={t.id}
-            id={tabId(t.id, idPrefix)}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            aria-controls={active ? tabPanelId(t.id, idPrefix) : undefined}
-            tabIndex={i === current ? 0 : -1}
-            onClick={() => onChange(t.id)}
-            onKeyDown={onKeyDown}
-            className={`inline-flex h-12 shrink-0 items-center gap-2 px-5 text-[13.5px] font-medium transition-colors focus-visible:outline-offset-[-2px] ${
-              active
-                ? "text-brand-text shadow-[inset_0_-2px_0_var(--color-brand)]"
-                : "text-fg-2 shadow-[inset_0_-1px_0_var(--color-line)] hover:bg-hover hover:text-fg"
-            }`}
-          >
-            {t.label}
-            {t.count !== undefined && <Count tone={t.countTone}>{t.count}</Count>}
-          </button>
-        );
-      })}
-    </div>
+    <TabSet value={{ tabs, value, label }}>
+      {/* block: the root only provides the tab set; the page lays itself out. */}
+      <HeroTabs variant="secondary" selectedKey={value} onSelectionChange={(key) => onChange(String(key) as T)} className="block">
+        {children}
+      </HeroTabs>
+    </TabSet>
   );
 }
 
-/** A compact toggle group, e.g. Commits / Branches / Stashes. */
+// HeroUI styles its underline variant only when the strip is a direct child of
+// the Tabs root. Ours sits in the page's sticky header, so the strip carries the
+// underline look itself (and the console's height and type).
+const TAB_CLASS =
+  "h-12 w-auto shrink-0 gap-2 rounded-none px-5 text-[13.5px] text-fg-2 data-[selected=true]:text-brand-text data-[focus-visible=true]:ring-inset data-[focus-visible=true]:[--tw-ring-offset-width:0px]";
+
+/** The enclosing <Tabs>' strip: blue text and underline on the active tab; scrolls sideways, with arrows, when it doesn't fit. */
+export function TabStrip() {
+  const { tabs, value, label } = use(TabSet);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Keep the active tab in view when it changes some other way than by focus ([ ], a link, the URL),
+  // or when tabs come and go (Logs appears once containers are known) and push it aside.
+  // A frame later: React Aria renders the tabs after the list itself, so on mount they aren't there yet.
+  const ids = tabs.map((t) => t.id).join(" ");
+  useEffect(() => {
+    const frame = requestAnimationFrame(() =>
+      listRef.current?.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [value, ids]);
+
+  return (
+    <HeroTabs.ListContainer className="rounded-none bg-surface px-1 shadow-[inset_0_-1px_0_var(--color-line)] sm:px-3">
+      <HeroTabs.List ref={listRef} aria-label={label} className="p-0">
+        {tabs.map((t) => (
+          <HeroTabs.Tab key={t.id} id={t.id} className={TAB_CLASS}>
+            {t.label}
+            {t.count !== undefined && <Count tone={t.countTone}>{t.count}</Count>}
+            <HeroTabs.Indicator className="top-auto bottom-0 h-0.5 rounded-none bg-accent shadow-none" />
+          </HeroTabs.Tab>
+        ))}
+      </HeroTabs.List>
+    </HeroTabs.ListContainer>
+  );
+}
+
+/** The enclosing <Tabs>' content for the active tab. */
+export function TabPanel({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <HeroTabs.Panel id={id} className="p-0">
+      {children}
+    </HeroTabs.Panel>
+  );
+}
+
+/**
+ * A compact pick-one group, e.g. Commits / Branches / Stashes: a HeroUI
+ * ToggleButtonGroup, so it's a radio group (arrow keys move between options).
+ */
 export function Segmented<T extends string>({
   items,
   value,
@@ -526,30 +578,31 @@ export function Segmented<T extends string>({
   size?: "sm" | "md";
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex max-w-full flex-wrap overflow-hidden rounded border border-line">
-      {items.map((t, i) => {
-        const active = t.id === value;
-        return (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => onChange(t.id)}
-            aria-pressed={active}
-            className={`inline-flex items-center gap-1.5 font-medium transition-colors ${i > 0 ? "border-l border-line" : ""} ${
-              size === "sm" ? "h-7 px-2.5 text-[12.5px]" : "h-8 px-3 text-[13px]"
-            } ${active ? "bg-brand-soft text-brand-text" : "bg-surface text-fg-2 hover:bg-hover"}`}
-          >
-            {active && <Check aria-hidden size={13} strokeWidth={2.5} />}
-            {t.label}
-            {t.count !== undefined && <span className="text-[12px] tabular-nums opacity-80">{t.count}</span>}
-          </button>
-        );
-      })}
-    </div>
+    <ToggleButtonGroup
+      aria-label={label}
+      size={size}
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={[value]}
+      onSelectionChange={(keys) => {
+        const [next] = keys;
+        if (next !== undefined && next !== value) onChange(String(next) as T);
+      }}
+      className="max-w-full flex-wrap"
+    >
+      {items.map((t, i) => (
+        <ToggleButton key={t.id} id={t.id}>
+          {i > 0 && <ToggleButtonGroup.Separator />}
+          {t.id === value && <Check aria-hidden strokeWidth={2.5} />}
+          {t.label}
+          {t.count !== undefined && <span className="text-[12px] tabular-nums opacity-80">{t.count}</span>}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
   );
 }
 
-/** A filter chip; checked chips are tinted blue with a tick. */
+/** A filter chip: a HeroUI ToggleButton; checked chips are tinted with a tick. */
 export function Chip({
   active,
   onClick,
@@ -562,22 +615,18 @@ export function Chip({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-medium transition-colors ${
-        active ? "border-brand-line bg-brand-soft text-brand-text" : "border-line text-fg-2 hover:bg-hover"
-      }`}
-    >
-      {active && <Check aria-hidden size={13} strokeWidth={2.5} />}
+    <ToggleButton size="sm" isSelected={active} onChange={onClick} className="shrink-0">
+      {active && <Check aria-hidden strokeWidth={2.5} />}
       {children}
       {count !== undefined && <span className="tabular-nums opacity-75">{count}</span>}
-    </button>
+    </ToggleButton>
   );
 }
 
-/** The console filter bar above a table: a free-text filter plus optional chips. */
+/**
+ * The console filter bar above a table: a HeroUI search field plus optional
+ * chips. Esc clears the text; with nothing to clear it passes on (e.g. to "back").
+ */
 export function FilterBar({
   value,
   onChange,
@@ -594,29 +643,13 @@ export function FilterBar({
 }) {
   return (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 ${className}`}>
-      <label className="flex h-8 min-w-56 flex-1 items-center gap-2 text-[13px]">
-        <ListFilter aria-hidden size={17} strokeWidth={2} className="shrink-0 text-fg-2" />
-        <span className="shrink-0 font-medium text-fg-2">Filter</span>
-        <input
-          type="text"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && value) {
-              e.preventDefault();
-              onChange("");
-            }
-          }}
-          placeholder={placeholder}
-          aria-label="Filter rows"
-          className="h-full min-w-0 flex-1 bg-transparent text-fg focus:outline-none"
-        />
-        {value && (
-          <button type="button" onClick={() => onChange("")} aria-label="Clear filter" className="grid size-6 place-items-center rounded-full text-fg-3 hover:bg-hover">
-            <X aria-hidden size={14} strokeWidth={2.25} />
-          </button>
-        )}
-      </label>
+      <SearchField aria-label="Filter rows" value={value} onChange={onChange} variant="secondary" fullWidth className="min-w-56 flex-1">
+        <SearchField.Group>
+          <SearchField.SearchIcon />
+          <SearchField.Input placeholder={placeholder} />
+          <SearchField.ClearButton aria-label="Clear filter" />
+        </SearchField.Group>
+      </SearchField>
       {children && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}
     </div>
   );
@@ -670,8 +703,9 @@ export interface MenuItem {
 }
 
 /**
- * A button that opens a list of actions. The list is fixed-positioned so a
- * scrolling table can't clip it; it closes on outside click, Esc or scroll.
+ * A button that opens a list of actions: a HeroUI Dropdown. The list is a
+ * popover (a scrolling table can't clip it) with arrow-key navigation and
+ * type-ahead; it closes on outside click or Esc and returns focus to the button.
  */
 export function Menu({
   label,
@@ -688,113 +722,43 @@ export function Menu({
   variant?: Variant;
   size?: Size;
 }) {
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
-  const buttonRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-
-  const toggle = () => {
-    if (open || !buttonRef.current) {
-      setOpen(false);
-      return;
-    }
-    // Open below the button, or above it when there's no room (rows are 36px).
-    const r = buttonRef.current.getBoundingClientRect();
-    const height = items.length * 36 + 14;
-    const below = r.bottom + 4 + height <= window.innerHeight;
-    setPos({ top: below ? r.bottom + 4 : Math.max(8, r.top - 4 - height), right: Math.max(8, window.innerWidth - r.right) });
-    setOpen(true);
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setOpen(false);
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!buttonRef.current?.contains(t) && !listRef.current?.contains(t)) close();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        close();
-      }
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    listRef.current?.querySelector<HTMLElement>("[role^=menuitem]:not([aria-disabled=true])")?.focus();
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
-
-  const itemClass = (it: MenuItem) =>
-    `flex h-9 w-full items-center gap-3 px-4 text-left text-[13.5px] whitespace-nowrap hover:bg-hover focus:bg-hover focus:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-45 ${
-      it.danger ? "text-bad" : "text-fg"
-    }`;
-
+  // A pick-one menu (some item has `checked`) shows ticks and is announced as radio items.
+  const pickOne = items.some((it) => it.checked !== undefined);
   return (
-    <>
-      <div ref={buttonRef} className="inline-flex">
-        <Button
-          variant={variant}
-          size={size}
-          icon={icon}
-          aria-label={text ? undefined : label}
-          title={label}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={toggle}
-        >
-          {text}
-        </Button>
-      </div>
-      {open && (
-        <div
-          ref={listRef}
-          role="menu"
+    <Dropdown>
+      {/* Items are keyed by label, so labels must be unique within a menu. */}
+      <Button variant={variant} size={size} icon={icon} aria-label={text ? undefined : label} title={label}>
+        {text}
+      </Button>
+      <Dropdown.Popover placement="bottom end" className="min-w-52">
+        <Dropdown.Menu
           aria-label={label}
-          style={pos ?? undefined}
-          className="fixed z-50 min-w-52 rounded border border-line bg-surface py-1.5 shadow-pop"
+          disabledKeys={items.filter((it) => it.disabled).map((it) => it.label)}
+          selectionMode={pickOne ? "single" : "none"}
+          selectedKeys={items.filter((it) => it.checked).map((it) => it.label)}
+          onAction={(key) => items.find((it) => it.label === key)?.onSelect?.()}
         >
           {items.map((it) => {
             const Icon = it.icon;
-            const content = (
-              <>
-                {Icon && <Icon aria-hidden size={16} strokeWidth={2} className={it.danger ? "text-bad" : "text-fg-2"} />}
-                <span className="flex-1">{it.label}</span>
-                {it.checked && <Check aria-hidden size={16} strokeWidth={2.25} className="text-brand-text" />}
-              </>
-            );
-            return it.href && !it.disabled ? (
-              <a key={it.label} role="menuitem" href={it.href} target="_blank" rel="noopener noreferrer" className={itemClass(it)} onClick={() => setOpen(false)}>
-                {content}
-              </a>
-            ) : (
-              <button
+            return (
+              <Dropdown.Item
                 key={it.label}
-                type="button"
-                role={it.checked === undefined ? "menuitem" : "menuitemradio"}
-                aria-checked={it.checked}
-                aria-disabled={it.disabled || undefined}
-                className={itemClass(it)}
-                onClick={() => {
-                  if (it.disabled) return;
-                  setOpen(false);
-                  it.onSelect?.();
-                }}
+                id={it.label}
+                textValue={it.label}
+                variant={it.danger ? "danger" : "default"}
+                href={it.href}
+                target={it.href ? "_blank" : undefined}
+                rel={it.href ? "noopener noreferrer" : undefined}
               >
-                {content}
-              </button>
+                {Icon && <Icon aria-hidden size={16} strokeWidth={2} className={it.danger ? "text-bad" : "text-fg-2"} />}
+                <Label>{it.label}</Label>
+                {pickOne && <Dropdown.ItemIndicator />}
+              </Dropdown.Item>
             );
           })}
-        </div>
-      )}
-    </>
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown>
   );
 }
 

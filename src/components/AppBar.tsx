@@ -2,13 +2,14 @@
 
 import { ChevronDown, FolderGit2, Menu as MenuIcon, RefreshCw, Search } from "lucide-react";
 import { timeAgo } from "@/lib/format";
+import AccountMenu from "./AccountMenu";
+import type { View } from "./model";
 import { Button, Kbd, Logo } from "./ui";
-import ThemeSwitch from "./ThemeSwitch";
 import { useIsMac } from "./usePlatform";
 
 /**
  * The console's top bar: nav toggle, product name, project picker, the big
- * search box, and global actions.
+ * search box, rescan, and the account menu (which holds the settings).
  */
 export default function AppBar({
   onToggleNav,
@@ -20,6 +21,10 @@ export default function AppBar({
   scanning,
   projectsDir,
   onRescan,
+  view,
+  hiddenCount,
+  setupIssues,
+  onGo,
 }: {
   onToggleNav: () => void;
   onHome: () => void;
@@ -30,6 +35,11 @@ export default function AppBar({
   scanning: boolean;
   projectsDir: string;
   onRescan: () => void;
+  view: View;
+  /** Undefined while the first scan is still counting. */
+  hiddenCount: number | undefined;
+  setupIssues: number;
+  onGo: (view: View) => void;
 }) {
   const isMac = useIsMac();
   return (
@@ -82,7 +92,7 @@ export default function AppBar({
           aria-label="Refresh every project"
           title="Refresh every project"
         />
-        <ThemeSwitch />
+        <AccountMenu view={view} hiddenCount={hiddenCount} setupIssues={setupIssues} onGo={onGo} />
       </div>
     </header>
   );

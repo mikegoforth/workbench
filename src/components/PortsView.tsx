@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Container, Cpu, EthernetPort, ExternalLink, Globe, LoaderCircle, RefreshCw, Server, Square, type LucideIcon } from "lucide-react";
 import { ageShort } from "@/lib/format";
 import type { ListeningPort, PortOwner, PortsResult } from "@/lib/types";
-import { Badge, Button, Card, Chip, EmptyState, FilterBar, PageBody, TABLE, TD, TH, TitleBar, buttonClass } from "./ui";
+import { Badge, Button, Card, Chip, EmptyState, FilterBar, PageBody, TABLE, TD, TextButton, TH, TitleBar, buttonClass } from "./ui";
 import type { Ctx } from "./model";
 
 // Light enough to poll while the page is open (lsof + ps, or netstat + one PowerShell call).
@@ -96,9 +96,9 @@ function OwnerIcon({ owner }: { owner: PortOwner }) {
 function ProjectLink({ name, ctx, known }: { name: string; ctx: Ctx; known: boolean }) {
   if (!known) return <span className="font-medium text-fg">{name}</span>;
   return (
-    <button type="button" onClick={() => ctx.actions.open(name)} className="text-left font-medium wrap-break-word text-brand-text hover:underline">
+    <TextButton size="inherit" onClick={() => ctx.actions.open(name)} className="wrap-break-word">
       {name}
-    </button>
+    </TextButton>
   );
 }
 

@@ -22,7 +22,7 @@ vi.mock("child_process", async (importOriginal) => {
 });
 
 import { execFileSync } from "child_process";
-import { fetchRemotes, GitError, gitHistory, pullFastForward } from "./gitinfo";
+import { compareUpstream, explainPushError, fetchRemotes, GitError, gitHistory, pullFastForward, pushBranch, rebaseOnUpstream, undoRebase } from "./gitinfo";
 
 let root: string;
 let home: string;
@@ -350,3 +350,171 @@ describe("pullFastForward", () => {
   });
 });
 
+
+/** local and the remote each get a commit the other lacks; returns the remote's head. */
+function diverge(local: string, other: string, theirs = "theirs.txt", mine = "mine.txt") {
+  commit(local, mine, "mine\n", "Local work");
+  const remoteHead = commit(other, theirs, "theirs\n", "Remote work");
+  git(other, "push", "-q", "origin", "main");
+  git(local, "fetch", "-q");
+  return remoteHead;
+}
+
+describe("compareUpstream", () => {
+  it("lists what a pull brings in and what a push sends", async () => {
+    const { local, other } = setup("compare");
+    diverge(local, other);
+    const c = await compareUpstream(local);
+    expect(c).toMatchObject({ branch: "main", upstream: "origin/main", incomingCount: 1, outgoingCount: 1 });
+    expect(c.incoming.map((x) => [x.subject, x.author])).toEqual([["Remote work", "Test Author"]]);
+    expect(c.outgoing.map((x) => x.subject)).toEqual(["Local work"]);
+  });
+
+  it("counts every commit not on a remote as outgoing for a branch never pushed", async () => {
+    const { local } = setup("compare-new");
+    git(local, "switch", "-q", "-c", "feature");
+    commit(local, "a.txt", "a\n", "Feature one");
+    commit(local, "b.txt", "b\n", "Feature two");
+    const c = await compareUpstream(local);
+    expect(c).toMatchObject({ branch: "feature", upstream: null, incoming: [], incomingCount: 0, outgoingCount: 2 });
+    expect(c.outgoing.map((x) => x.subject)).toEqual(["Feature two", "Feature one"]);
+  });
+});
+
+describe("rebaseOnUpstream", () => {
+  it("replays local commits on top of the remote's and returns where the branch was", async () => {
+    const { local, other } = setup("rebase");
+    const remoteHead = diverge(local, other);
+    const before = git(local, "rev-parse", "HEAD");
+
+    const result = await rebaseOnUpstream(local);
+    expect(result.before).toBe(before);
+    expect(result.after).toBe(git(local, "rev-parse", "HEAD"));
+    expect(git(local, "rev-parse", "HEAD^")).toBe(remoteHead);
+    expect(git(local, "log", "-1", "--format=%s")).toBe("Local work");
+    expect(fs.existsSync(path.join(local, "theirs.txt"))).toBe(true);
+  });
+
+  it("backs out completely on a conflict and names the files", async () => {
+    const { local, other } = setup("rebase-conflict");
+    diverge(local, other, "same.txt", "same.txt");
+    const before = git(local, "rev-parse", "HEAD");
+
+    const error = await rebaseOnUpstream(local).catch((e) => e);
+    expect(error).toBeInstanceOf(GitError);
+    expect(error.message).toMatch(/conflicts in same\.txt, so nothing changed/);
+    expect(git(local, "rev-parse", "HEAD")).toBe(before);
+    expect(git(local, "status", "--porcelain")).toBe("");
+    expect(fs.existsSync(path.join(local, ".git", "rebase-merge"))).toBe(false);
+    expect(fs.existsSync(path.join(local, ".git", "rebase-apply"))).toBe(false);
+  });
+
+  it("refuses with uncommitted changes, before touching anything", async () => {
+    const { local, other } = setup("rebase-dirty");
+    diverge(local, other);
+    fs.writeFileSync(path.join(local, "README.md"), "edited\n");
+    const before = git(local, "rev-parse", "HEAD");
+    await expect(rebaseOnUpstream(local)).rejects.toThrow("Commit or stash your change first");
+    expect(git(local, "rev-parse", "HEAD")).toBe(before);
+    expect(fs.readFileSync(path.join(local, "README.md"), "utf-8")).toBe("edited\n");
+  });
+
+  it("allows untracked files, which a rebase leaves alone", async () => {
+    const { local, other } = setup("rebase-untracked");
+    diverge(local, other);
+    fs.writeFileSync(path.join(local, "scratch.txt"), "notes\n");
+    await expect(rebaseOnUpstream(local)).resolves.toMatchObject({ output: expect.any(String) });
+    expect(fs.readFileSync(path.join(local, "scratch.txt"), "utf-8")).toBe("notes\n");
+  });
+
+  it("refuses to flatten a local merge commit", async () => {
+    const { local, other } = setup("rebase-merges");
+    git(local, "switch", "-q", "-c", "side");
+    commit(local, "side.txt", "side\n", "Side work");
+    git(local, "switch", "-q", "main");
+    commit(local, "main.txt", "main\n", "Main work");
+    git(local, "merge", "-q", "--no-ff", "--no-edit", "side");
+    commit(other, "theirs.txt", "theirs\n", "Remote work");
+    git(other, "push", "-q", "origin", "main");
+    git(local, "fetch", "-q");
+    await expect(rebaseOnUpstream(local)).rejects.toThrow(/include a merge/);
+  });
+
+  it("refuses a branch with no upstream", async () => {
+    const { local } = setup("rebase-no-upstream");
+    git(local, "switch", "-q", "-c", "feature");
+    await expect(rebaseOnUpstream(local)).rejects.toThrow(/never been pushed/);
+  });
+});
+
+describe("pushBranch", () => {
+  it("pushes the branch after a rebase", async () => {
+    const { local, other, remote } = setup("push");
+    diverge(local, other);
+    await rebaseOnUpstream(local);
+    await pushBranch(local);
+    expect(git(remote, "rev-parse", "main")).toBe(git(local, "rev-parse", "HEAD"));
+  });
+
+  it("starts tracking origin for a branch never pushed", async () => {
+    const { local, remote } = setup("push-new");
+    git(local, "switch", "-q", "-c", "feature");
+    const tip = commit(local, "a.txt", "a\n", "Feature");
+    await pushBranch(local);
+    expect(git(remote, "rev-parse", "feature")).toBe(tip);
+    expect(git(local, "rev-parse", "--abbrev-ref", "@{u}")).toBe("origin/feature");
+  });
+
+  it("explains a rejection when the remote moved on, and never forces", async () => {
+    const { local, other, remote } = setup("push-rejected");
+    commit(local, "mine.txt", "mine\n", "Local work");
+    const remoteHead = commit(other, "theirs.txt", "theirs\n", "Remote work");
+    git(other, "push", "-q", "origin", "main");
+    await expect(pushBranch(local)).rejects.toThrow(/Rebase, then push/);
+    expect(git(remote, "rev-parse", "main")).toBe(remoteHead);
+    for (const call of runGit.mock.calls) expect(call[1]).not.toContain("--force");
+  });
+
+  it("refuses a detached HEAD", async () => {
+    const { local, first } = setup("push-detached");
+    git(local, "checkout", "-q", first);
+    await expect(pushBranch(local)).rejects.toThrow(/isn't on a branch/);
+  });
+});
+
+describe("explainPushError", () => {
+  it("names a protected branch and what to do instead", () => {
+    expect(explainPushError("remote: error: GH006: Protected branch update failed for refs/heads/main.")).toMatch(/doesn't allow pushing straight to this branch/);
+    expect(explainPushError("! [remote rejected] main -> main (protected branch hook declined)")).toMatch(/pull request/);
+  });
+
+  it("passes anything else through", () => {
+    expect(explainPushError("Could not resolve host: github.com")).toBe("Could not resolve host: github.com");
+  });
+});
+
+describe("undoRebase", () => {
+  it("puts the branch back where it was before the rebase", async () => {
+    const { local, other } = setup("undo");
+    diverge(local, other);
+    const { before, after } = await rebaseOnUpstream(local);
+    await expect(undoRebase(local, before, after)).resolves.toMatch(/as before the rebase/);
+    expect(git(local, "rev-parse", "HEAD")).toBe(before);
+  });
+
+  it("refuses once the branch has moved on", async () => {
+    const { local, other } = setup("undo-moved");
+    diverge(local, other);
+    const { before, after } = await rebaseOnUpstream(local);
+    commit(local, "later.txt", "later\n", "Later work");
+    await expect(undoRebase(local, before, after)).rejects.toThrow(/moved since the rebase/);
+    expect(git(local, "log", "-1", "--format=%s")).toBe("Later work");
+  });
+
+  it("refuses anything that isn't a full commit id", async () => {
+    const { local } = setup("undo-bad");
+    const head = git(local, "rev-parse", "HEAD");
+    await expect(undoRebase(local, "HEAD~1", head)).rejects.toThrow(/aren't commits/);
+    await expect(undoRebase(local, "--hard", head)).rejects.toThrow(/aren't commits/);
+  });
+});

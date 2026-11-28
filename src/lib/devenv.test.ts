@@ -283,6 +283,7 @@ beforeEach(() => {
     mtimeMs: 0,
     name: "alpha",
     services: ["web"],
+    serviceInfo: {},
     buildsDir: false,
     error: null,
     at: 0,
@@ -408,7 +409,7 @@ describe("getStatus: the plan", () => {
 
   it("skips the dev script when compose builds the project itself", async () => {
     writeFiles({ "package.json": packageJson({ dev: "vite" }), "compose.yaml": "services: {}" });
-    vi.mocked(composeConfig).mockResolvedValue({ mtimeMs: 0, name: "alpha", services: ["app"], buildsDir: true, error: null, at: 0 });
+    vi.mocked(composeConfig).mockResolvedValue({ mtimeMs: 0, name: "alpha", services: ["app"], serviceInfo: {}, buildsDir: true, error: null, at: 0 });
     const status = await getStatus("alpha", dir);
     expect(status.steps).toEqual(["docker compose up -d"]);
     expect(status.note).toBe(
@@ -422,6 +423,7 @@ describe("getStatus: the plan", () => {
       mtimeMs: 0,
       name: "alpha",
       services: [],
+      serviceInfo: {},
       buildsDir: false,
       error: "env file .env not found",
       at: 0,

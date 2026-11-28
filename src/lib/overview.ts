@@ -14,17 +14,28 @@ import { CheckState, Overview, OverviewEntry } from "./types";
 const run = promisify(execFile);
 const GITHUB_TTL_MS = 60_000;
 
-interface GitHubRepo {
+export interface GitHubRepo {
   project: string;
   owner: string;
   name: string;
+  /** The checked-out branch ("HEAD" when detached). */
   branch: string;
 }
 
 type GitHubResult = Record<string, OverviewEntry["github"]>;
 let githubCache: { key: string; at: number; value: GitHubResult; error: string | null } | null = null;
 
-async function githubRepoFor(project: string, dir: string): Promise<GitHubRepo | null> {
+/** Folders directly inside the projects folder: the projects (not dot-folders, not Workbench itself). */
+export function projectFolders(): { name: string; dir: string }[] {
+  const root = projectsDir();
+  return fs
+    .readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !isSelf(path.join(root, e.name)))
+    .map((e) => ({ name: e.name, dir: path.join(root, e.name) }));
+}
+
+/** The project's github.com repo (from origin, else its first remote) and checked-out branch; null if it isn't on GitHub. */
+export async function githubRepoFor(project: string, dir: string): Promise<GitHubRepo | null> {
   if (!fs.existsSync(path.join(dir, ".git"))) return null;
   try {
     const git = simpleGit(dir);
@@ -112,11 +123,7 @@ async function githubBatch(repos: GitHubRepo[], fresh: boolean) {
 }
 
 export async function buildOverview({ fresh = false } = {}): Promise<Overview> {
-  const root = projectsDir();
-  const projects = fs
-    .readdirSync(root, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !isSelf(path.join(root, e.name)))
-    .map((e) => ({ name: e.name, dir: path.join(root, e.name) }));
+  const projects = projectFolders();
 
   const [checks, repos] = await Promise.all([
     Promise.all(projects.map((p) => setupChecks(p.dir).catch(() => []))),
