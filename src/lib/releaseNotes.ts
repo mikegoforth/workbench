@@ -37,7 +37,7 @@ export const RELEASES: Release[] = [
       },
       {
         kind: "changed",
-        text: "The Dashboard is easier to scan: projects, CI and uncommitted work summed up along the top, what needs you in the main column, and recent activity, grouped by day, on the right.",
+        text: "The Dashboard leads with what to do next: every open issue as one line with its one action (Pull, Rebase, Checks, Review, Logs, editor, terminal), failures first, then what's running and your open todos. It says when GitHub or a fetched branch may be out of date, and points out anything left running for days.",
       },
       {
         kind: "changed",

@@ -667,7 +667,7 @@ export default function Dashboard() {
   } else {
     switch (route.view) {
       case "dashboard":
-        content = <DashboardView ctx={ctx} counts={derived.counts} visible={derived.visible} attention={derived.attention} servers={derived.servers} />;
+        content = <DashboardView ctx={ctx} visible={derived.visible} attention={derived.attention} servers={derived.servers} />;
         break;
       case "projects":
       case "hidden":
