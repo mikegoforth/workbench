@@ -33,7 +33,7 @@ Setup links to anything that's missing. [REQUIREMENTS.md](../REQUIREMENTS.md) li
 > [!IMPORTANT]
 > The app isn't notarized by Apple yet, so macOS blocks it the first time you open it. Go to **System Settings → Privacy & Security** and click **Open Anyway**. You only need to do this once.
 
-**Updates:** when a new version comes out, Workbench shows a banner with a link to download it.
+**Updates:** when a new version comes out, Workbench shows what's new in it, with a link to download it. The menu-bar icon marks it too.
 
 ## Windows
 
@@ -43,7 +43,7 @@ Setup links to anything that's missing. [REQUIREMENTS.md](../REQUIREMENTS.md) li
 > [!IMPORTANT]
 > The installer isn't signed yet, so Windows SmartScreen warns the first time you run it. Click **More info**, then **Run anyway**.
 
-**Updates:** Workbench installs them itself. When one is ready, it offers to restart.
+**Updates:** Workbench downloads them itself. When one is ready, it shows what's new and offers to restart.
 
 It runs on Windows on ARM through Windows' x64 emulation.
 
@@ -63,7 +63,7 @@ It runs on Windows on ARM through Windows' x64 emulation.
    ./workbench-*.AppImage
    ```
 
-**Updates:** the AppImage installs them itself. When one is ready, Workbench offers to restart.
+**Updates:** the AppImage downloads them itself. When one is ready, Workbench shows what's new and offers to restart.
 
 > [!TIP]
 > AppImages mount themselves with FUSE, which most desktop distributions include. Without it, run with `APPIMAGE_EXTRACT_AND_RUN=1` set.

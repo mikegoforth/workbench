@@ -1,24 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rejectNonLocal } from "@/lib/guard";
-import { readNotes, writeNotes } from "@/lib/notes";
+import { isTodo, MAX_NOTES_CHARS, MAX_TODOS, readNotes, writeNotes } from "@/lib/notes";
 import { resolveProjectDir } from "@/lib/paths";
-import { TodoItem } from "@/lib/types";
-
-const MAX_NOTES_CHARS = 100_000;
-const MAX_TODOS = 500;
-const MAX_TODO_CHARS = 2_000;
-
-const isTodo = (t: unknown): t is TodoItem => {
-  const todo = t as TodoItem;
-  return (
-    !!todo &&
-    typeof todo.id === "string" &&
-    typeof todo.text === "string" &&
-    todo.text.length <= MAX_TODO_CHARS &&
-    typeof todo.done === "boolean" &&
-    typeof todo.createdAt === "string"
-  );
-};
+import type { TodoItem } from "@/lib/types";
 
 // PUT /api/notes { projectName, notes?, todos? } — save a project's notes and todos.
 export async function PUT(request: NextRequest) {

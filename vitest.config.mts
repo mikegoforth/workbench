@@ -1,15 +1,16 @@
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 
-// Unit tests for the server-side logic in src/lib and the API proxy. They run
-// in Node (no browser), against temporary folders, never your real data.
+// Unit tests for the server-side logic in src/lib, the API proxy and the
+// desktop app's menus. They run in Node (no browser, no Electron), against
+// temporary folders, never your real data.
 export default defineConfig({
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "src") },
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "electron/**/*.test.ts"],
     // Tests set WORKBENCH_* variables; put them back after each one.
     unstubEnvs: true,
     // Starting a process is slow on Windows, and the git tests start dozens

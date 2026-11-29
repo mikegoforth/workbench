@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { staleParks, stripState } from "@/lib/attention";
 import { listCount } from "@/lib/pullRequestRows";
@@ -23,7 +23,6 @@ import ProjectsFolder from "./ProjectsFolder";
 import CiView, { ciErrorOf, isFailing, loadCi, shownTargets, type CiState } from "./CiView";
 import PullRequestsView, { loadErrorOf, loadPullRequests, type PullRequestsState } from "./PullRequestsView";
 import Setup from "./Setup";
-import UpdateBanner from "./UpdateBanner";
 import { queryRows, type ChipId, type Sort, type SortKey } from "./projectQuery";
 import ProjectsView from "./ProjectsView";
 import PortsView from "./PortsView";
@@ -400,6 +399,10 @@ export default function Dashboard() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  // The desktop app's menus and menu-bar icon open Preferences here.
+  const openPage = useEffectEvent((page: View) => go(page));
+  useEffect(() => window.workbench?.onOpenPage((page) => openPage(page)), []);
+
   const listFocus = route.view === "projects" || route.view === "hidden";
   useShortcut(
     ["ArrowDown", "ArrowUp", "j", "k"],
@@ -631,24 +634,28 @@ export default function Dashboard() {
       setRequirementsSkipped(true);
       if (route.view === "setup") go("dashboard");
     };
+    // The bar at the bottom stays, so an update (and the release notes) can be seen from here too.
     return (
-      <div className="h-dvh overflow-y-auto bg-bg text-fg">
-        <Setup
-          requirements={requirements}
-          checking={checkingRequirements}
-          onRecheck={recheckRequirements}
-          dirInfo={dirInfo}
-          onFolderSaved={onFolderSaved}
-          projectCount={projects.length}
-          scanning={loading}
-          alreadySetUp={!!setupCompletedAt}
-          onFinish={async () => {
-            const body = await getJSON<{ completedAt: string | null }>("/api/setup", jsonInit("PUT", { completed: true }));
-            setSetupCompletedAt(body.completedAt);
-            leaveSetup();
-          }}
-          onClose={leaveSetup}
-        />
+      <div className="flex h-dvh flex-col bg-bg text-fg">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Setup
+            requirements={requirements}
+            checking={checkingRequirements}
+            onRecheck={recheckRequirements}
+            dirInfo={dirInfo}
+            onFolderSaved={onFolderSaved}
+            projectCount={projects.length}
+            scanning={loading}
+            alreadySetUp={!!setupCompletedAt}
+            onFinish={async () => {
+              const body = await getJSON<{ completedAt: string | null }>("/api/setup", jsonInit("PUT", { completed: true }));
+              setSetupCompletedAt(body.completedAt);
+              leaveSetup();
+            }}
+            onClose={leaveSetup}
+          />
+        </div>
+        <StatusBar />
       </div>
     );
   }
@@ -806,7 +813,6 @@ export default function Dashboard() {
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          <UpdateBanner />
           {/* The Containers page says it in place of its table. */}
           {docker && (docker.state === "stopped" || docker.state === "error") && !dockerDismissed && !(route.view === "containers" && !route.project) && (
             <DockerNotice docker={docker} starting={dockerStarting} onStart={startDocker} onDismiss={() => setDockerDismissed(true)} />

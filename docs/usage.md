@@ -42,6 +42,14 @@
 
 The editor, terminal and rescan interval are saved in `settings.json` as names from a fixed list, never as paths or commands. If the chosen editor or terminal is uninstalled, opening says so rather than using another.
 
+## The desktop app
+
+**Menu-bar icon.** Workbench puts an icon in the macOS menu bar (the notification area on Windows and Linux). Its menu has **Open Workbench**, **Preferences…**, **Back Up Settings and Todos…**, **Restore from Backup…**, the update step (**Check for Updates…**, **Restart to Update**, or **Download** for a build that can't install updates itself) and **Quit Workbench**. The icon changes to an up arrow when an update is waiting. On Windows, clicking it opens Workbench and right-clicking opens the menu. Preferences and the backup items are also in the **Workbench** menu (**File** on Windows and Linux), in case the icon is hidden, say behind a MacBook's notch.
+
+**Updates.** When a new version is ready to install (or, for a build that can't install updates, when it's out), a dialog shows what's new in it, with **Restart to update** or **Download**. It opens once per version. **Later** puts it away; **Update ready** in the bar at the bottom of the window brings it back, and shows the download's progress while it runs. An update that's downloaded installs when you quit if you don't restart first.
+
+**Backups.** **Back Up Settings and Todos…** saves your settings (project folders, hidden projects, preferences) and every project's notes and todos to one `.json` file you choose. It doesn't include the projects themselves. **Restore from Backup…** asks before replacing anything, and first saves what you have to `backups/` in the data folder (see below), so restoring that file goes back. A file that isn't a Workbench backup is refused, and a restored file only keeps what Workbench itself would save.
+
 ## Color themes
 
 **Color theme** in the account menu (or **Change theme** in Preferences) opens the theme picker: **Light**, **Paper** (warm, low-glare), **Dark**, **Dimmed** (soft slate), **High contrast light** and **High contrast dark**, or **Follow system** (Light or Dark, as the system is set). Arrow keys preview each theme across the whole app; `Enter` or a click keeps it and `Esc` puts the previous one back. The choice is remembered on this computer.
@@ -72,5 +80,6 @@ Everything Workbench saves is in its data folder, shared by `npm run dev` and th
 - `settings.json`: projects folder, hidden and parked projects, when setup was finished, and your editor, terminal and rescan preferences
 - `notes.json`: notes and todos
 - `dev/`: dev environment and script logs, plus the process ID of each running process
+- `backups/`: what you had before each restore from a backup (desktop app)
 
 The desktop app's own log is `~/Library/Logs/workbench/main.log` on macOS `~/.config/workbench/logs/main.log` on Linux, and `%APPDATA%\workbench\logs\main.log` on Windows.

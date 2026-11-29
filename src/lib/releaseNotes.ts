@@ -22,6 +22,27 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.1.0",
+    changes: [
+      {
+        kind: "new",
+        text: "When a new version is out, Workbench shows what's new in it, with Restart to update (or Download, for a Mac build that can't install updates itself). It asks once per version. Later puts it away, and Update ready in the bar at the bottom of the window brings it back and shows the download's progress.",
+      },
+      {
+        kind: "new",
+        text: "Workbench has an icon in the menu bar (the notification area on Windows and Linux) with Open Workbench, Preferences, backups and updates. It turns into an up arrow when an update is waiting.",
+      },
+      {
+        kind: "new",
+        text: "Back up your settings, notes and todos to a file, and restore them, from the menu-bar icon or the Workbench menu. Restoring saves what you had first, so you can go back.",
+      },
+      {
+        kind: "fixed",
+        text: "The desktop app remembers your color theme between launches, and What's new marks the notes of a version you've just updated to.",
+      },
+    ],
+  },
+  {
     version: "1.0.0",
     date: "2026-11-28",
     summary:
