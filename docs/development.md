@@ -24,7 +24,7 @@ To build the desktop app for the system you're on, run `npm run desktop:dist`: a
 | `npm run desktop` | Build the desktop app's pieces and open it with Electron (no packaging) |
 | `npm run desktop:dist` | Package `workbench.app`, a `.dmg` and an update `.zip` into `release/` |
 
-`next dev` listens on every network interface. The API refuses requests that don't come from localhost, but to keep the whole app on this computer, run `npm run dev -- -H localhost`. `npm run dev` has no per-launch API token (see [SECURITY.md](../SECURITY.md)), so prefer the desktop app for everyday use.
+`npm run dev` and `npm start` listen on `127.0.0.1:3210` only, so nothing else on your network can reach them. `npm run dev` has no per-launch API token (see [SECURITY.md](../SECURITY.md)), so prefer the desktop app for everyday use.
 
 ## Desktop app
 
@@ -39,7 +39,7 @@ Dev servers it starts keep running when you quit or update the app.
 
 ## Updates and releases
 
-**Release notes.** What's new (sidebar footer) shows [src/lib/releaseNotes.ts](../src/lib/releaseNotes.ts). Add a note in the same PR as any change a user would notice, under the next version and without a date. Write it for the person using the app, not as a commit message. Notes for versions newer than the running one stay hidden.
+**Release notes.** What's new (click the version in the bar at the bottom of the window) shows [src/lib/releaseNotes.ts](../src/lib/releaseNotes.ts). Add a note in the same PR as any change a user would notice, under the next version and without a date. Write it for the person using the app, not as a commit message. Notes for versions newer than the running one stay hidden.
 
 **Releasing.** Open a release PR that raises the version (`npm version patch --no-git-tag-version`) and sets that version's date in `releaseNotes.ts`; a test fails if the current version has no dated notes. After it merges, tag `main` and push the tag: `git tag v<version> && git push origin v<version>`. The [release workflow](../.github/workflows/release.yml) builds Apple Silicon and Intel versions into a draft release, attaches `SHA256SUMS` and a build-provenance attestation (also as the file `workbench-<version>.intoto.jsonl`, which OpenSSF Scorecard's Signed-Releases check looks for), then publishes it. If any step fails, the release stays an unpublished draft. This order works with **immutable releases** (Settings → General → Releases), which lock a release's files and tag once it's published. The workflow's header lists the optional secrets.
 

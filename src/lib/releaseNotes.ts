@@ -1,5 +1,6 @@
 /**
- * What changed in each release, as shown in What's new (sidebar footer).
+ * What changed in each release, as shown in What's new (click the version in
+ * the bar at the bottom of the window).
  * Written for the person using the app: features and fixes they'll notice,
  * not internal work like tests or refactors. Newest first.
  *
@@ -21,7 +22,10 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: "0.1.5",
+    version: "1.0.0",
+    date: "2026-11-28",
+    summary:
+      "Workbench 1.0: calmer and simpler. Fewer pages and buttons, a Dashboard that says what needs you in plain words, project pages that fit on one screen, Ports as a tree, more than one projects folder, and running from source is local-only.",
     changes: [
       {
         kind: "new",
@@ -29,7 +33,7 @@ export const RELEASES: Release[] = [
       },
       {
         kind: "new",
-        text: "When a container fails, Running says why in plain words, for example that it ran out of memory and Docker stopped it, with its memory limit when the compose file sets one.",
+        text: "When a container fails, Alerts says what happened in a few words, for example \"db out of memory\", with Logs one click away.",
       },
       {
         kind: "new",
@@ -77,7 +81,7 @@ export const RELEASES: Release[] = [
       },
       {
         kind: "changed",
-        text: "A project's page is simpler: three tabs instead of seven. Details has the project on the left (GitHub's CI and pull requests for a GitHub repo, where you left off, Needs attention only when something does, and the dev environment) and your notes and todos on the right. Code has changed files and history; README has the README. Status shows once, in the title, with the project's folder and repo link under it.",
+        text: "A project's page is simpler: three tabs instead of seven. Details has the project on the left (GitHub's CI and pull requests for a GitHub repo, where you left off, Alerts only when something needs fixing, and the dev environment) and your notes and todos on the right. Code has changed files and history; README has the README. Status shows once, in the title, with the project's folder and repo link under it.",
       },
       {
         kind: "changed",
