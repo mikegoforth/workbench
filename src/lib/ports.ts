@@ -4,7 +4,7 @@ import path from "path";
 import { promisify } from "util";
 import { liveRuns, type LiveRun } from "./devenv";
 import { dockerSnapshot, isUp, projectOf, type Container } from "./docker";
-import { projectsDir } from "./paths";
+import { projectRoots } from "./paths";
 import { platform, powershellExe, system32, which } from "./platform";
 import type { ListeningPort, PortOwner, PortsResult } from "./types";
 
@@ -289,6 +289,38 @@ async function processInfo(pids: number[]): Promise<Map<number, ProcInfo>> {
   }
 }
 
+/**
+ * Which of these processes (each in a project's folder) are background
+ * services that just started there: following parents while they're in the
+ * same project, the topmost one's parent is the system (pid 1). That's a tool's
+ * daemon run from a project (`sbx daemon start`, say) and the helpers it starts.
+ * A dev server in a terminal has a shell above it, and the terminal above that,
+ * outside the project. Parents the listing didn't cover are looked up, a few
+ * levels at most.
+ */
+async function backgroundServices(pids: number[], procs: Map<number, ProcInfo>, cwds: Map<number, string>): Promise<Set<number>> {
+  const out = new Set<number>();
+  const info = new Map(procs);
+  const dirs = new Map(cwds);
+  let walking = pids.map((pid) => ({ start: pid, at: pid }));
+  for (let depth = 0; depth < 6 && walking.length > 0; depth++) {
+    const parents = [...new Set(walking.map((w) => info.get(w.at)?.ppid).filter((p): p is number => !!p && p !== 1))];
+    const unknown = parents.filter((p) => !info.has(p));
+    if (unknown.length) for (const [pid, i] of await processInfo(unknown)) info.set(pid, i);
+    const noDir = parents.filter((p) => !dirs.has(p));
+    if (noDir.length) for (const [pid, dir] of await workingDirs(noDir)) dirs.set(pid, dir);
+    const next: typeof walking = [];
+    for (const w of walking) {
+      const parent = info.get(w.at)?.ppid;
+      if (parent === 1) out.add(w.start);
+      // Up while the parent is in the same project; once it isn't, this wasn't a service started there.
+      else if (parent && projectOf(dirs.get(parent) ?? null) === projectOf(dirs.get(w.start) ?? null)) next.push({ start: w.start, at: parent });
+    }
+    walking = next;
+  }
+  return out;
+}
+
 /** The working folder of each pid that has one we can read (not on Windows). */
 async function workingDirs(pids: number[]): Promise<Map<number, string>> {
   if (pids.length === 0) return new Map();
@@ -338,10 +370,16 @@ function runFor(pid: number, procs: Map<number, ProcInfo>, runs: Map<number, Liv
 function containerOwner(c: Container): PortOwner {
   let stackDir: string | null = null;
   if (c.project && c.stack && c.workingDir) {
-    const rel = path.relative(path.join(projectsDir(), c.project), c.workingDir);
-    if (!rel.startsWith("..") && !path.isAbsolute(rel)) stackDir = rel;
+    // Where in the project the stack runs from: the path under its projects folder, less the project's own folder.
+    for (const root of projectRoots()) {
+      const rel = path.relative(root, c.workingDir);
+      if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+        stackDir = rel.split(path.sep).slice(1).join(path.sep);
+        break;
+      }
+    }
   }
-  return { kind: "container", project: c.project, container: c.name, image: c.image, stack: c.stack, service: c.service, stackDir };
+  return { kind: "container", project: c.project, container: c.name, image: c.image, stack: c.stack, service: c.service, stackDir, health: c.health ?? null };
 }
 
 const tcpBindings = (c: Container) => c.bindings ?? c.ports.map((port) => ({ address: "", port }));
@@ -417,11 +455,13 @@ async function scan(): Promise<PortsResult> {
     if (owner.kind === "process" && r.pid) unowned.push(row);
   }
 
-  // Started in a project's folder (a dev server run from a terminal, say): say which project.
+  // Started in a project's folder (a dev server run from a terminal, say): say which project. Not a
+  // background service that merely started there, though: that isn't the project running.
   const cwds = await workingDirs([...new Set(unowned.map((r) => r.pid!))]);
-  for (const row of unowned) {
-    const project = projectOf(cwds.get(row.pid!) ?? null);
-    if (project) row.owner = { kind: "process", project };
+  const inProjects = unowned.filter((row) => projectOf(cwds.get(row.pid!) ?? null));
+  const background = await backgroundServices([...new Set(inProjects.map((r) => r.pid!))], procs, cwds);
+  for (const row of inProjects) {
+    if (!background.has(row.pid!)) row.owner = { kind: "process", project: projectOf(cwds.get(row.pid!) ?? null) };
   }
 
   // Published container ports no listener showed: Docker still says they're open.

@@ -2,7 +2,7 @@ import { connection, NextRequest, NextResponse } from "next/server";
 import { editorChoices, terminalChoices } from "@/lib/apps";
 import { rejectNonLocal } from "@/lib/guard";
 import { platform } from "@/lib/platform";
-import { isEditorId, isRescanId, isTerminalFor, resolvePreferences, type StoredPreferences } from "@/lib/preferences";
+import { isCalendarId, isEditorId, isRescanId, isTerminalFor, resolvePreferences, type StoredPreferences } from "@/lib/preferences";
 import { readSettings, writeSettings } from "@/lib/settings";
 import type { PreferencesInfo } from "@/lib/types";
 
@@ -43,7 +43,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: "Expected an object" }, { status: 400 });
   }
 
-  const unknown = Object.keys(body).filter((k) => k !== "editor" && k !== "terminal" && k !== "rescan");
+  const unknown = Object.keys(body).filter((k) => k !== "editor" && k !== "terminal" && k !== "rescan" && k !== "calendar");
   if (unknown.length > 0) {
     return NextResponse.json({ error: `Unknown preference: ${unknown[0]}` }, { status: 400 });
   }
@@ -59,6 +59,10 @@ export async function PUT(request: NextRequest) {
   if (body.rescan !== undefined) {
     if (!isRescanId(body.rescan)) return NextResponse.json({ error: "Unknown rescan interval" }, { status: 400 });
     patch.rescan = body.rescan;
+  }
+  if (body.calendar !== undefined) {
+    if (!isCalendarId(body.calendar)) return NextResponse.json({ error: "Unknown calendar" }, { status: 400 });
+    patch.calendar = body.calendar;
   }
 
   try {

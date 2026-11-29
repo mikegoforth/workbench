@@ -223,6 +223,85 @@ describe("resolveProjectDir", () => {
   });
 });
 
+describe("extra projects folders", () => {
+  // A second folder of projects, like a game launcher's extra library folder.
+  const library = path.join(root, "library");
+  fs.mkdirSync(path.join(library, "beta"), { recursive: true });
+  fs.mkdirSync(path.join(library, "alpha")); // Same name as one in the main folder.
+  fs.mkdirSync(path.join(library, ".cache"));
+  const gone = path.join(root, "gone");
+  const saveExtras = (dirs: string[]) => {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, "settings.json"), JSON.stringify({ hiddenProjects: [], parked: {}, extraProjectDirs: dirs }));
+  };
+
+  it("lists the main folder's projects, then the extra folders', a repeated name labelled with its folder", async () => {
+    saveExtras([library, gone]);
+    const { listProjects, projectRoots } = await load();
+    expect(projectRoots()).toEqual([projects, library, gone]);
+    const { projects: found, skipped } = listProjects();
+    expect(found[0]).toMatchObject({ name: "alpha", dir: path.join(projects, "alpha") });
+    expect(found.slice(1).map((p) => [p.name, p.dir])).toEqual(
+      expect.arrayContaining([
+        // A second "alpha": the main folder's keeps the plain name (and its notes); this one says where it is.
+        ["alpha (library)", path.join(library, "alpha")],
+        ["beta", path.join(library, "beta")],
+      ])
+    );
+    expect(found).toHaveLength(3);
+    expect(skipped).toEqual([]);
+  });
+
+  it("resolves names in extra folders, a repeated one by its labelled name", async () => {
+    saveExtras([library]);
+    const { resolveProjectDir } = await load();
+    expect(resolveProjectDir("beta")).toBe(path.join(library, "beta"));
+    expect(resolveProjectDir("alpha")).toBe(path.join(projects, "alpha"));
+    expect(resolveProjectDir("alpha (library)")).toBe(path.join(library, "alpha"));
+    expect(resolveProjectDir("beta (library)")).toBeNull();
+    // Still only bare names: nothing reaches past a projects folder.
+    expect(resolveProjectDir("../library/beta")).toBeNull();
+    expect(resolveProjectDir(path.join(library, "beta"))).toBeNull();
+  });
+
+  it("ignores saved entries that aren't absolute paths", async () => {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, "settings.json"), JSON.stringify({ extraProjectDirs: ["relative/dir", 7, library, library] }));
+    const { extraProjectDirs } = await load();
+    expect(extraProjectDirs()).toEqual([library]);
+  });
+
+  it("accepts a separate existing folder", async () => {
+    const { validateExtraProjectsDir } = await load();
+    expect(validateExtraProjectsDir(library)).toEqual({ dir: library });
+  });
+
+  it.each([
+    ["the main folder", () => projects, /already a projects folder/],
+    ["a folder inside the main one", () => path.join(projects, "alpha"), /inside .* whose folders are already projects/],
+    ["a folder holding the main one", () => root, /holds .* already a projects folder/],
+    ["a missing folder", () => gone, /doesn't exist/],
+    ["a relative path", () => "library", /full path/],
+  ])("refuses %s", async (_label, dir, error) => {
+    const { validateExtraProjectsDir } = await load();
+    const result = validateExtraProjectsDir(dir());
+    expect("error" in result && result.error).toMatch(error);
+  });
+
+  it("refuses a folder already added", async () => {
+    saveExtras([library]);
+    const { validateExtraProjectsDir } = await load();
+    expect(validateExtraProjectsDir(library)).toEqual({ error: expect.stringMatching(/already a projects folder/) });
+  });
+
+  it("shows a folder relative to the projects folder it's in", async () => {
+    saveExtras([library]);
+    const { displayDir } = await load();
+    expect(displayDir(path.join(library, "beta", "api"))).toBe(path.join("beta", "api"));
+    expect(displayDir(path.join(projects, "alpha"))).toBe("alpha");
+  });
+});
+
 describe("isSelf", () => {
   it("matches only the server's own folder", async () => {
     const { isSelf } = await load();

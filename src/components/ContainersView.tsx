@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Container, Copy, FolderGit2, LoaderCircle, PackageOpen, Play, RefreshCw, RotateCw, ScrollText, Square, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Container, Copy, FolderGit2, LoaderCircle, PackageOpen, Play, RefreshCw, RotateCw, ScrollText, Square, Trash2 } from "lucide-react";
 import { ageShort, formatBytes, plural, timeAgo } from "@/lib/format";
 import type { Tone } from "@/lib/status";
 import type { ContainerGroup, ContainerRow, ContainersList, ContainersUsage, ContainerStackGroup } from "@/lib/types";
@@ -12,7 +12,8 @@ import type { Ctx } from "./model";
 const POLL_MS = 5000;
 // `docker stats` takes a second or two and some CPU of its own: sample it less often.
 const USAGE_POLL_MS = 20_000;
-const COLUMNS = 7;
+// Name, State (with uptime, CPU and memory under it when it runs), Ports, actions.
+const COLUMNS = 4;
 // TD, with less padding on phones.
 const CELL = "border-b border-line px-3 py-3.5 align-middle sm:px-5";
 
@@ -25,6 +26,8 @@ const CHIPS: { id: ChipId; label: string }[] = [
 ];
 
 const isUp = (r: ContainerRow) => r.state === "running" || r.state === "restarting" || r.state === "paused";
+/** Worth a logs button: it's up, or it failed. Not one that exited normally months ago. */
+const hasUsefulLogs = (r: ContainerRow) => isUp(r) || !!r.problem;
 
 async function getJSON<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -36,7 +39,7 @@ async function getJSON<T>(url: string, init?: RequestInit): Promise<T> {
 const post = (body: object) =>
   getJSON<ContainersList>("/api/containers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-/** Label and tone for a container: red exactly when Needs attention would flag it. */
+/** Label and tone for a container: red exactly when Alerts would flag it. */
 function rowState(r: ContainerRow): { label: string; tone: Tone; when: string | null } {
   const st = serviceState(r);
   const tone: Tone = r.problem ? "bad" : st.up ? st.tone : "neutral";
@@ -92,6 +95,12 @@ function CopyLogsCommand({ id }: { id: string }) {
   );
 }
 
+/**
+ * Every Docker container on this computer, by project and compose stack, with
+ * Start/Stop/Restart per stack and Stop/Remove for leftovers outside any
+ * project. A project's stack with nothing running (and nothing failing) folds
+ * to one line until you open it; a search or filter opens everything.
+ */
 export default function ContainersView({ ctx }: { ctx: Ctx }) {
   const [data, setData] = useState<ContainersList | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -105,6 +114,8 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
   // A container outside any project waiting for "are you sure".
   const [confirm, setConfirm] = useState<{ id: string; action: "stop" | "remove" } | null>(null);
   const [reload, setReload] = useState(0);
+  // Stopped stacks opened by hand (they start folded).
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   const [, setTick] = useState(0);
   const usageBusy = useRef(false);
 
@@ -228,13 +239,15 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
   const rowActions = (g: ContainerGroup, r: ContainerRow) => {
     if (g.project !== null) {
       const project = g.project;
-      return <Button size="sm" variant="plain" icon={ScrollText} aria-label={`Logs for ${r.name}`} title={`${project}'s Logs tab`} onClick={() => ctx.actions.openTab(project, "logs")} />;
+      return hasUsefulLogs(r) ? (
+        <Button size="sm" variant="plain" icon={ScrollText} aria-label={`Logs for ${r.name}`} title={`${project}'s container logs`} onClick={() => ctx.actions.openTab(project, "logs")} />
+      ) : null;
     }
     const busy = pending?.startsWith(`${r.id}:`) ?? false;
     const action = isUp(r) ? "stop" : "remove";
     return (
       <span className="inline-flex items-center gap-0.5">
-        <CopyLogsCommand id={r.id} />
+        {hasUsefulLogs(r) && <CopyLogsCommand id={r.id} />}
         <Button
           size="sm"
           variant="danger"
@@ -264,7 +277,7 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                 {stop ? "Stop" : "Remove"} <span className="font-mono">{r.name}</span>?
               </span>{" "}
               <span className="text-fg-2">
-                It isn&apos;t part of any project in {ctx.projectsDir}, so it may not be yours.{" "}
+                It isn&apos;t part of any project in your project folders, so it may not be yours.{" "}
                 {stop ? "docker stop sends it SIGTERM; it can be started again later." : "docker rm deletes the container; its volumes and image are kept."}
               </span>
             </p>
@@ -312,6 +325,55 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
         {errors[key]}
       </p>
     );
+
+  // Folding: a project's stack with nothing up and nothing failing, unless opened, or a search or filter is on.
+  const filtering = q !== "" || chip !== null;
+  const foldable = (g: ContainerGroup, s: ContainerStackGroup) => g.project !== null && !s.containers.some(isUp) && !s.containers.some((r) => r.problem);
+  const folded = (g: ContainerGroup, s: ContainerStackGroup) => !filtering && foldable(g, s) && !opened.has(stackKey(g.project, s));
+  const toggleFold = (key: string) =>
+    setOpened((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const foldButton = (g: ContainerGroup, s: ContainerStackGroup) => {
+    if (filtering || !foldable(g, s)) return null;
+    const isFolded = folded(g, s);
+    return (
+      <Button
+        size="sm"
+        variant="plain"
+        icon={isFolded ? ChevronRight : ChevronDown}
+        aria-expanded={!isFolded}
+        aria-label={`${isFolded ? "Show" : "Hide"} ${s.name ?? "the stack"}'s containers`}
+        onClick={() => toggleFold(stackKey(g.project, s))}
+        className="-ml-1.5"
+      />
+    );
+  };
+  /** A stopped stack's one line: how many containers, and when the last one stopped. */
+  const stoppedNote = (s: ContainerStackGroup) => {
+    const last = s.containers.map((r) => r.finishedAt).filter((t): t is string => !!t).sort().at(-1);
+    return `${plural(s.containers.length, "container")} · ${last ? `stopped ${timeAgo(last)}` : "never started"}`;
+  };
+  /** Uptime, CPU and memory, in one quiet line under a running container's state. */
+  const usageLine = (r: ContainerRow) => {
+    if (!isUp(r)) return null;
+    const use = usage?.usage[r.id];
+    const measuring = !use && (!usage || usageLoading);
+    const parts = [
+      r.startedAt ? ageShort(r.startedAt) : null,
+      use?.cpu != null ? `${use.cpu.toFixed(1)}% CPU` : measuring ? "…" : null,
+      use?.memory != null ? formatBytes(use.memory) : null,
+    ].filter(Boolean);
+    if (parts.length === 0) return null;
+    return (
+      <span className="mt-1 block text-[12px] whitespace-nowrap text-fg-3 tabular-nums" title={use?.memoryLimit ? `Memory limit ${formatBytes(use.memoryLimit)}` : undefined}>
+        {parts.join(" · ")}
+      </span>
+    );
+  };
 
   let body;
   if (!data) {
@@ -361,13 +423,10 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
         }
       />
       <PageBody>
-        <p className="mb-4 text-[13.5px] text-fg-2">
-          Every Docker container on this machine, running or stopped, by project and compose stack. Problems come first; containers that aren&apos;t in any
-          project in {ctx.projectsDir} are listed under Other containers.
-        </p>
         <Card>
           <FilterBar value={query} onChange={setQuery} placeholder="Name, image, project or port">
-            {CHIPS.map((c) => (
+            {/* Only filters with something in them (or the one that's on). */}
+            {CHIPS.filter((c) => chip === c.id || (data && daemonUp && counts[c.id] > 0)).map((c) => (
               <Chip key={c.id} active={chip === c.id} count={data && daemonUp ? counts[c.id] : undefined} onClick={() => setChip((cur) => (cur === c.id ? null : c.id))}>
                 {c.label}
               </Chip>
@@ -386,15 +445,6 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                   <th scope="col" className={`${TH} hidden md:table-cell`}>
                     Ports
                   </th>
-                  <th scope="col" className={`${TH} hidden lg:table-cell`}>
-                    Up for
-                  </th>
-                  <th scope="col" className={`${TH} hidden text-right sm:table-cell`}>
-                    CPU
-                  </th>
-                  <th scope="col" className={`${TH} hidden text-right sm:table-cell`}>
-                    Memory
-                  </th>
                   <th scope="col" className={`${TH} text-right`}>
                     <span className="sr-only">Actions</span>
                   </th>
@@ -412,6 +462,7 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                       <tr>
                         <th scope="rowgroup" colSpan={COLUMNS} className="border-b border-line bg-subtle px-5 py-2.5 text-left font-normal">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            {g.lone && foldButton(g, g.stacks[0])}
                             {g.project !== null ? (
                               <>
                                 <FolderGit2 aria-hidden size={16} strokeWidth={2} className="shrink-0 text-fg-3" />
@@ -429,7 +480,7 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                             )}
                             {g.lone && stackLabel(g, g.stacks[0])}
                             <span className="text-[12.5px] text-fg-2 tabular-nums">
-                              {up} of {plural(rows.length, "container")} up
+                              {g.lone && up === 0 ? stoppedNote(g.stacks[0]) : up === 0 ? `${plural(rows.length, "container")}, all stopped` : `${up} of ${plural(rows.length, "container")} up`}
                             </span>
                             {problems > 0 && (
                               <Badge tone="bad" dot>
@@ -451,9 +502,10 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                               <tr>
                                 <td colSpan={COLUMNS} className="border-b border-line px-5 py-2">
                                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pl-1">
+                                    {foldButton(g, s)}
                                     {stackLabel(g, s)}
                                     <span className="text-[12px] text-fg-3 tabular-nums">
-                                      {sUp} of {s.containers.length} up
+                                      {sUp === 0 ? stoppedNote(s) : `${sUp} of ${s.containers.length} up`}
                                     </span>
                                     {actions && <span className="ml-auto flex gap-1">{actions}</span>}
                                   </div>
@@ -461,10 +513,9 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                                 </td>
                               </tr>
                             )}
-                            {s.rows.map((r) => {
+                            {!folded(g, s) &&
+                              s.rows.map((r) => {
                               const st = rowState(r);
-                              const use = usage?.usage[r.id];
-                              const measuring = isUp(r) && !use && (!usage || usageLoading);
                               return (
                                 <Fragment key={r.id}>
                                   <tr className="transition-colors hover:bg-hover">
@@ -483,6 +534,7 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                                         </Badge>
                                         {st.when && <span className="text-[12px] text-fg-3">{st.when}</span>}
                                       </span>
+                                      <span className="sm:hidden">{usageLine(r)}</span>
                                       {r.ports.length > 0 && (
                                         <span className="mt-1 block md:hidden">
                                           <Ports ports={r.ports} />
@@ -494,22 +546,10 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                                         {st.label}
                                       </Badge>
                                       {st.when && <span className="mt-1 block text-[12px] text-fg-3">{st.when}</span>}
+                                      {usageLine(r)}
                                     </td>
                                     <td className={`${CELL} hidden md:table-cell`}>
                                       <Ports ports={r.ports} />
-                                    </td>
-                                    <td className={`${CELL} hidden whitespace-nowrap text-fg-2 tabular-nums lg:table-cell`}>
-                                      {isUp(r) && r.startedAt ? ageShort(r.startedAt) : <span className="text-fg-3">—</span>}
-                                    </td>
-                                    <td className={`${CELL} hidden text-right whitespace-nowrap text-fg-2 tabular-nums sm:table-cell`}>
-                                      {use?.cpu != null ? `${use.cpu.toFixed(1)}%` : <span className="text-fg-3">{measuring ? "…" : "—"}</span>}
-                                    </td>
-                                    <td className={`${CELL} hidden text-right whitespace-nowrap text-fg-2 tabular-nums sm:table-cell`}>
-                                      {use?.memory != null ? (
-                                        <span title={use.memoryLimit ? `of ${formatBytes(use.memoryLimit)}` : undefined}>{formatBytes(use.memory)}</span>
-                                      ) : (
-                                        <span className="text-fg-3">{measuring ? "…" : "—"}</span>
-                                      )}
                                     </td>
                                     <td className={`${CELL} text-right whitespace-nowrap sm:pr-4`}>
                                       {rowActions(g, r)}

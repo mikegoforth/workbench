@@ -127,7 +127,7 @@ Or run it from source:
 git clone https://github.com/mikegoforth/workbench.git
 cd workbench
 npm install
-npm run dev    # http://localhost:3000
+npm run dev    # http://localhost:3210 (this computer only)
 ```
 
 More in [Development](docs/development.md#run-from-source).

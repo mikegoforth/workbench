@@ -79,7 +79,7 @@ describe("GET /api/preferences", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       platform: "mac",
-      preferences: { editor: "vscode", terminal: "terminal", rescan: "manual" },
+      preferences: { editor: "vscode", terminal: "terminal", rescan: "manual", calendar: "work" },
       editors: {
         offered: [{ id: "vscode", label: "VS Code", installed: true }],
         missing: ["Cursor", "Zed", "Windsurf", "Sublime Text", "IntelliJ IDEA", "WebStorm"],
@@ -98,7 +98,7 @@ describe("GET /api/preferences", () => {
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(settingsFile, JSON.stringify({ preferences: { editor: "zed", terminal: "warp", rescan: "1m" } }));
     const body = await (await GET(get())).json();
-    expect(body.preferences).toEqual({ editor: "zed", terminal: "warp", rescan: "1m" });
+    expect(body.preferences).toEqual({ editor: "zed", terminal: "warp", rescan: "1m", calendar: "work" });
     expect(body.editors.offered).toEqual([{ id: "zed", label: "Zed", installed: false }]);
     expect(body.terminals.offered).toContainEqual({ id: "warp", label: "Warp", installed: false });
   });
@@ -129,7 +129,7 @@ describe("PUT /api/preferences", () => {
     let res = await PUT(put({ editor: "cursor" }));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.preferences).toEqual({ editor: "cursor", terminal: "terminal", rescan: "manual" });
+    expect(body.preferences).toEqual({ editor: "cursor", terminal: "terminal", rescan: "manual", calendar: "work" });
     expect(body.editors.offered).toContainEqual({ id: "cursor", label: "Cursor", installed: true });
 
     res = await PUT(put({ terminal: "ghostty", rescan: "5m" }));
@@ -158,6 +158,7 @@ describe("PUT /api/preferences", () => {
     [{ terminal: "/bin/sh" }, "Unknown terminal"],
     [{ rescan: 1000 }, "Unknown rescan interval"],
     [{ rescan: "10s" }, "Unknown rescan interval"],
+    [{ calendar: "agenda" }, "Unknown calendar"],
     [{ command: "rm -rf ~" }, "Unknown preference: command"],
     [{ editor: "zed", __proto__: { x: 1 } }, null],
     [JSON.parse('{"__proto__": {"editor": "zed"}}'), "Unknown preference: __proto__"],
@@ -193,6 +194,13 @@ describe("PUT /api/preferences", () => {
   it("refuses a non-localhost Host", async () => {
     const res = await PUT(put({ editor: "zed" }, { host: "192.168.1.5:3000" }));
     expect(res.status).toBe(403);
+  });
+
+  it("saves the Dashboard calendar choice", async () => {
+    const res = await PUT(put({ calendar: "off" }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).preferences.calendar).toBe("off");
+    expect(saved().preferences).toMatchObject({ calendar: "off" });
   });
 
   it("500s when the settings can't be written", async () => {

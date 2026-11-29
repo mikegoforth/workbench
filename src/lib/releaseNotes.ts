@@ -25,10 +25,6 @@ export const RELEASES: Release[] = [
     changes: [
       {
         kind: "new",
-        text: "Running has five views. Map shows what runs on your computer and what runs in Docker for each project, how its containers depend on each other, and every port they take, flagging ports open beyond your computer. Cards, Monitor (CPU and memory over time), Inspector (one process or container explained) and Logs (every stream side by side) are a click away.",
-      },
-      {
-        kind: "new",
         text: "Branches that are both ahead and behind get one fix: Rebase shows what's coming in and which of your commits it will replay, then puts yours on top. If anything conflicts it backs out, so nothing changes. Push shows what it will send and is never forced. You can undo a rebase for 15 minutes, and Pull all updates every project that's only behind.",
       },
       {
@@ -37,15 +33,79 @@ export const RELEASES: Release[] = [
       },
       {
         kind: "new",
-        text: "A CI page lists every check that isn't passing: on each project's checked-out branch, on each repo's default branch, and on your open pull requests. A failed GitHub Actions run shows its log right there, and Re-run failed starts just the failed jobs again. The Dashboard's Checks button takes you to it. Needs `gh auth login`.",
+        text: "A Checks page lists every check that isn't passing: on each project's checked-out branch, on each repo's default branch, and on your open pull requests. A failed GitHub Actions run shows its log right there, and Re-run failed starts just the failed jobs again. The Dashboard's Checks button takes you to it. Needs `gh auth login`.",
       },
       {
         kind: "new",
         text: "Your GitHub picture and username sit at the top right. Their menu holds the settings that were at the bottom of the sidebar: Preferences, Color theme, Projects folder, Hidden projects, and Setup when a tool needs fixing.",
       },
       {
+        kind: "new",
+        text: "A calendar on the right of the Dashboard marks the days you committed, across every project, and lists the chosen day's commits in order. Today brings it back to today and Last work jumps to the most recent day you worked. Turn it off in Preferences.",
+      },
+      {
+        kind: "new",
+        text: "Ports is a tree: every listening port under what holds it, grouped into Projects, Other containers and Other apps, with the branches to ports reachable from your network in amber and those to healthy containers' ports in green. Stopping what a project runs is on its page and on Running.",
+      },
+      {
         kind: "changed",
-        text: "The Dashboard leads with what to do next: every open issue as one line with its one action (Pull, Rebase, Checks, Review, Logs, editor, terminal), failures first, then what's running and your open todos. It says when GitHub or a fetched branch may be out of date, and points out anything left running for days.",
+        text: "Containers is shorter: a stack with nothing running folds to one line with when it stopped and Start, a running container's uptime, CPU and memory sit under its state, and filters only show when they have something.",
+      },
+      {
+        kind: "fixed",
+        text: "A background service that happened to start in a project's folder (a tool's daemon, say) no longer shows as that project's on Ports.",
+      },
+      {
+        kind: "security",
+        text: "Running Workbench from source (npm run dev or npm start), it now listens on 127.0.0.1:3210, so only this computer can reach it. Before, it listened on every network interface at port 3000, where another machine on your network could use its API. The desktop app was already local-only.",
+      },
+      {
+        kind: "new",
+        text: "Add more project folders in Preferences, like a game launcher's library folders: every folder in one becomes a project. When two folders have a project with the same name, the second shows with its folder's name added, like amplen (repo).",
+      },
+      {
+        kind: "new",
+        text: "Recently opened on the Dashboard: the last five projects you opened, under the calendar, one click to go back. The same list in the desktop app and from source.",
+      },
+      {
+        kind: "new",
+        text: "The Dashboard's Alerts card says branch trouble in plain words (\"4 commits to push, 6 to pull · needs a rebase\"), and a row that needs more than a click has Fix, which opens that project's Alerts card.",
+      },
+      {
+        kind: "new",
+        text: "A project's container logs are in a drawer along the bottom of its page, on every tab. Click the bar to open it, or drag it up to the height you want; it stays that way as you move between projects.",
+      },
+      {
+        kind: "changed",
+        text: "A project's page is simpler: three tabs instead of seven. Details has the project on the left (GitHub's CI and pull requests for a GitHub repo, where you left off, Needs attention only when something does, and the dev environment) and your notes and todos on the right. Code has changed files and history; README has the README. Status shows once, in the title, with the project's folder and repo link under it.",
+      },
+      {
+        kind: "changed",
+        text: "The Dashboard's Running list names each running container, with its health and its own ports.",
+      },
+      {
+        kind: "changed",
+        text: "The sidebar is just your pages now. The button at its bottom right collapses it to icons and back (on small screens, ☰ at the top left opens it), and the version number sits in a small bar along the bottom of the window: click it for these notes.",
+      },
+      {
+        kind: "changed",
+        text: "The top bar is simpler: the project dropdown is gone, since it opened the same list as search. The search box (or ⌘K, or /) goes to any project or page.",
+      },
+      {
+        kind: "changed",
+        text: "Pages with clearer names, all saying what they list: Needs attention is now Alerts, CI is Checks, and Activity is Commits. Search still finds them by their old names.",
+      },
+      {
+        kind: "changed",
+        text: "The Running page is gone: the Dashboard shows what's running, with each container's health and ports, a project's page has its stacks, logs and Stop, and Ports has every port. The Dashboard itself is the workbench logo, top left, rather than a sidebar item.",
+      },
+      {
+        kind: "changed",
+        text: "A project's page has one address, ?p=<name>, whichever page you opened it from; Back still returns there.",
+      },
+      {
+        kind: "changed",
+        text: "The Dashboard leads with what to do next: every open issue as one line with its one action (Pull, Checks, Review, Logs, editor, terminal), failures first, then what's running and your open todos. It says when GitHub or a fetched branch may be out of date, and points out anything left running for days.",
       },
       {
         kind: "changed",

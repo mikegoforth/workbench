@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen } from "lucide-react";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { BookOpen } from "lucide-react";
 import { EmptyState, Panel } from "./ui";
 
 const hasScheme = (url: string) => /^[a-z][a-z0-9+.-]*:/i.test(url);
@@ -46,7 +46,7 @@ export default function ReadmePanel({
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/readme?project=${encodeURIComponent(projectName)}`)
-      .then((res) => (res.ok ? (res.json() as Promise<Readme>) : null))
+      .then((res) => (res.ok ? (res.json() as Promise<Readme | null>) : null))
       .then((r) => {
         if (!cancelled) setReadme(r);
       })
@@ -70,41 +70,48 @@ export default function ReadmePanel({
     return repoUrl ? `${repoUrl}/blob/HEAD/${rel.split("/").map(encodeURIComponent).join("/")}` : null;
   };
 
+  // Its own tab, so it says when it's loading or when there isn't one.
+  if (!readme) {
+    return (
+      <Panel id="readme-heading" title="README" className={className} bodyClassName="px-6 py-5">
+        {readme === undefined ? (
+          <p className="text-[13px] text-fg-3">Loading…</p>
+        ) : (
+          <EmptyState icon={BookOpen} title="No README">
+            Add a README.md at the project root and it shows up here.
+          </EmptyState>
+        )}
+      </Panel>
+    );
+  }
+
   return (
     <Panel
       id="readme-heading"
       title="README"
-      description={readme ? <span className="font-mono">{readme.file}</span> : undefined}
+      description={<span className="font-mono">{readme.file}</span>}
       className={className}
       bodyClassName="px-6 py-5"
     >
-      {readme === undefined ? (
-        <p className="text-[13px] text-fg-3">Loading…</p>
-      ) : readme === null ? (
-        <EmptyState icon={BookOpen} title="No README">
-          Add a README.md at the project root and it shows up here.
-        </EmptyState>
-      ) : (
-        <div className="markdown">
-          <Markdown
-            remarkPlugins={[remarkGfm]}
-            skipHtml
-            urlTransform={urlTransform}
-            components={{
-              a: ({ href, children }) => (
-                <a href={href} {...(href?.startsWith("#") ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
-                  {children}
-                </a>
-              ),
-              // eslint-disable-next-line @next/next/no-img-element -- arbitrary README images, not optimizable assets
-              img: ({ src, alt }) => <img src={typeof src === "string" ? src : undefined} alt={alt ?? ""} loading="lazy" />,
-            }}
-          >
-            {readme.content}
-          </Markdown>
-          {readme.truncated && <p className="mt-4 text-[12px] text-fg-3">README truncated at 256 KB.</p>}
-        </div>
-      )}
+      <div className="markdown">
+        <Markdown
+          remarkPlugins={[remarkGfm]}
+          skipHtml
+          urlTransform={urlTransform}
+          components={{
+            a: ({ href, children }) => (
+              <a href={href} {...(href?.startsWith("#") ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
+                {children}
+              </a>
+            ),
+            // eslint-disable-next-line @next/next/no-img-element -- arbitrary README images, not optimizable assets
+            img: ({ src, alt }) => <img src={typeof src === "string" ? src : undefined} alt={alt ?? ""} loading="lazy" />,
+          }}
+        >
+          {readme.content}
+        </Markdown>
+        {readme.truncated && <p className="mt-4 text-[12px] text-fg-3">README truncated at 256 KB.</p>}
+      </div>
     </Panel>
   );
 }

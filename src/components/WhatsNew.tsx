@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import { Sparkles, X } from "lucide-react";
+import { X } from "lucide-react";
 import { APP_VERSION, formatReleaseDate, releasesUpTo, type ChangeKind } from "@/lib/releaseNotes";
 import type { Tone } from "@/lib/status";
 import { Badge, Button } from "./ui";
@@ -48,10 +48,11 @@ const KIND: Record<ChangeKind, { label: string; tone: Tone }> = {
 };
 
 /**
- * The version and its release notes, at the foot of the side navigation. A
- * dot marks notes for a version you haven't opened yet (after an update).
+ * The version, in the status bar at the bottom of the window; clicking it opens
+ * the release notes. A dot marks notes for a version you haven't opened yet
+ * (after an update).
  */
-export default function WhatsNew({ collapsed }: { collapsed: boolean }) {
+export default function WhatsNew() {
   const [open, setOpen] = useState(false);
   // The server renders no dot; the stored value takes over after hydration.
   const seen = useSyncExternalStore(subscribe, readSeen, () => APP_VERSION);
@@ -82,19 +83,11 @@ export default function WhatsNew({ collapsed }: { collapsed: boolean }) {
         onClick={show}
         aria-haspopup="dialog"
         aria-label={label}
-        title={collapsed ? label : undefined}
-        className={`relative flex h-10 w-full items-center gap-3.5 rounded-lg text-[13px] text-fg-2 hover:bg-hover hover:text-fg ${collapsed ? "justify-center" : "pr-3 pl-4"}`}
+        title={label}
+        className={`flex h-5 items-center gap-1.5 rounded px-1.5 tabular-nums hover:bg-hover hover:text-fg ${unseen ? "font-medium text-fg" : ""}`}
       >
-        <span className="relative shrink-0">
-          <Sparkles aria-hidden size={18} strokeWidth={2} className={unseen ? "text-brand-text" : undefined} />
-          {unseen && <span aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-brand ring-2 ring-sidebar" />}
-        </span>
-        {!collapsed && (
-          <>
-            <span className={`min-w-0 flex-1 truncate text-left ${unseen ? "font-medium text-fg" : ""}`}>What&apos;s new</span>
-            <span className="text-[12px] text-fg-3 tabular-nums">v{APP_VERSION}</span>
-          </>
-        )}
+        {unseen && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-brand" />}
+        Workbench v{APP_VERSION}
       </button>
       {open && <ReleaseNotesDialog onClose={close} />}
     </>

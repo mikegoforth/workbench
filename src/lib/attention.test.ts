@@ -65,7 +65,7 @@ describe("stripState", () => {
       false
     );
     expect(s).toMatchObject({ bay: "needs", paper: "hold" });
-    expect(s.reasons.map((r) => r.label)).toEqual(["2 reviews requested", "Diverged: 1 unpushed, 2 behind"]);
+    expect(s.reasons.map((r) => r.label)).toEqual(["2 reviews requested", "1 commit to push, 2 to pull · needs a rebase"]);
     expect(s.reasons[0].action).toMatchObject({ kind: "link", label: "Review" });
     expect(s.reasons[1].action).toEqual({ kind: "rebase" });
     expect(projectStatus(s)).toMatchObject({ label: "Attention", tone: "warn" });
@@ -81,7 +81,7 @@ describe("stripState", () => {
   it("keeps a parked strip in Quiet until its conditions change", () => {
     const behind = project({ aheadBehind: { ahead: 0, behind: 2 } });
     const { fingerprint } = stripState(behind, undefined, false);
-    expect(fingerprint).toBe("behind:2 behind");
+    expect(fingerprint).toBe("behind:2 commits to pull");
 
     const parked = stripState({ ...behind, parkedFingerprint: fingerprint }, undefined, false);
     expect(parked).toMatchObject({ bay: "quiet", paper: "hold", parked: true });
@@ -166,9 +166,9 @@ describe("nextSteps", () => {
 
   it("turns ahead and behind into one sync action each way", () => {
     const of = (ahead: number, behind: number) => nextSteps([item(project({ aheadBehind: { ahead, behind } }))]).map((s) => [s.reason, s.label, s.action]);
-    expect(of(0, 3)).toEqual([["behind", "3 behind", { kind: "pull" }]]);
-    expect(of(2, 0)).toEqual([["ahead", "2 unpushed", { kind: "push" }]]);
-    expect(of(2, 3)).toEqual([["diverged", "Diverged: 2 unpushed, 3 behind", { kind: "rebase" }]]);
+    expect(of(0, 3)).toEqual([["behind", "3 commits to pull", { kind: "pull" }]]);
+    expect(of(2, 0)).toEqual([["ahead", "2 commits to push", { kind: "push" }]]);
+    expect(of(2, 3)).toEqual([["diverged", "2 commits to push, 3 to pull · needs a rebase", { kind: "rebase" }]]);
   });
 
   it("leaves out notes, which never need action", () => {

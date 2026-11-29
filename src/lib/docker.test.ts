@@ -342,6 +342,23 @@ describe("projectOf", () => {
     expect(projectOf(path.join(projects, "alpha", "api", "db"))).toBe("alpha");
   });
 
+  it("names projects in an extra folder, a repeated name labelled with its folder", async () => {
+    const library = path.join(root, "library");
+    fs.mkdirSync(path.join(library, "beta"), { recursive: true });
+    fs.mkdirSync(path.join(library, "alpha"), { recursive: true });
+    fs.mkdirSync(path.join(projects, "alpha"), { recursive: true });
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, "settings.json"), JSON.stringify({ hiddenProjects: [], parked: {}, extraProjectDirs: [library] }));
+    try {
+      const { projectOf } = await load();
+      expect(projectOf(path.join(library, "beta", "web"))).toBe("beta");
+      expect(projectOf(path.join(library, "alpha", "api"))).toBe("alpha (library)");
+      expect(projectOf(path.join(projects, "alpha"))).toBe("alpha");
+    } finally {
+      fs.rmSync(path.join(dataDir, "settings.json"), { force: true });
+    }
+  });
+
   it("is null outside a project", async () => {
     const { projectOf } = await load();
     expect(projectOf(null)).toBeNull();
@@ -435,6 +452,37 @@ describe("parseStatus", () => {
 
 describe("dockerSnapshot", () => {
   const alphaApi = path.join(projects, "alpha", "api");
+
+  it("credits containers started from an added projects folder to its projects", async () => {
+    // What the Running page counts: a container's project comes from the folder Compose ran it in.
+    const library = path.join(root, "library");
+    fs.mkdirSync(path.join(library, "beta", "api"), { recursive: true });
+    fs.mkdirSync(path.join(library, "alpha"), { recursive: true });
+    fs.mkdirSync(path.join(projects, "alpha"), { recursive: true });
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, "settings.json"), JSON.stringify({ hiddenProjects: [], parked: {}, extraProjectDirs: [library] }));
+    try {
+      exec.mockImplementation(() =>
+        ok(
+          [
+            psLine({ id: "b1", name: "beta-db-1", stack: "beta", service: "db", dir: path.join(library, "beta", "api") }),
+            psLine({ id: "a2", name: "alpha-web-1", stack: "alpha", service: "web", dir: path.join(library, "alpha") }),
+            psLine({ id: "a1", name: "alpha-web-2", stack: "alpha2", service: "web", dir: path.join(projects, "alpha") }),
+          ].join("\n") + "\n"
+        )
+      );
+      const { dockerSnapshot } = await load();
+      const snap = await dockerSnapshot();
+      expect(snap.containers.map((c) => [c.id, c.project])).toEqual([
+        ["b1", "beta"],
+        // Same name as the main folder's alpha: the added folder's is "alpha (library)".
+        ["a2", "alpha (library)"],
+        ["a1", "alpha"],
+      ]);
+    } finally {
+      fs.rmSync(path.join(dataDir, "settings.json"), { force: true });
+    }
+  });
 
   it("lists containers from docker ps", async () => {
     exec.mockImplementation(() =>

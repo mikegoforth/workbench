@@ -6,7 +6,7 @@ import { staleParks, stripState } from "@/lib/attention";
 import { listCount } from "@/lib/pullRequestRows";
 import { rescanMs } from "@/lib/preferences";
 import { changedCount, openTodoCount, projectStatus } from "@/lib/status";
-import type { ContainerProblem, DockerDaemon, Overview, ProjectInfo, ProjectsDirInfo, RequirementsResult } from "@/lib/types";
+import type { ContainerProblem, DockerDaemon, Overview, ProjectInfo, ProjectsDirInfo, RecentProject, RequirementsResult } from "@/lib/types";
 import { useShortcut } from "@/lib/useShortcut";
 import ActivityView from "./ActivityView";
 import ContainersView from "./ContainersView";
@@ -15,7 +15,7 @@ import AttentionView from "./AttentionView";
 import DashboardView from "./DashboardView";
 import { DockerNotice } from "./Docker";
 import { Button, PageBody, TitleBar } from "./ui";
-import { DETAIL_TABS, VIEW_TITLE, VIEWS, type Actions, type Counts, type Ctx, type DetailTab, type Item, type View } from "./model";
+import { DETAIL_TARGETS, VIEW_TITLE, VIEWS, type Actions, type Counts, type Ctx, type DetailTarget, type Item, type View } from "./model";
 import ProjectDetail from "./ProjectDetail";
 import ProjectPicker from "./ProjectPicker";
 import Preferences from "./Preferences";
@@ -27,15 +27,15 @@ import UpdateBanner from "./UpdateBanner";
 import { queryRows, type ChipId, type Sort, type SortKey } from "./projectQuery";
 import ProjectsView from "./ProjectsView";
 import PortsView from "./PortsView";
-import RunningView from "./running/RunningView";
 import SideNav from "./SideNav";
+import StatusBar from "./StatusBar";
 import TodosView from "./TodosView";
 import { usePreferences } from "./usePreferences";
 
 const RUNNING_POLL_MS = 5000;
 // The server caches a minute; this keeps the nav's review count current without hammering GitHub.
 const PULL_REQUESTS_POLL_MS = 3 * 60_000;
-// Same for CI and the nav's failing count; the CI page itself rechecks every 30s while anything runs.
+// Same for CI and the nav's failing count; the Checks page itself rechecks every 30s while anything runs.
 const CI_POLL_MS = 3 * 60_000;
 const DOCKER_WAIT_MS = 120_000;
 
@@ -63,27 +63,35 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
 interface Route {
   view: View;
   project: string | null;
-  tab: DetailTab;
+  tab: DetailTarget;
 }
 
+const isView = (v: unknown): v is View => typeof v === "string" && VIEWS.includes(v as View);
+
+/**
+ * The route from the address bar. A project page has one address,
+ * ?p=<name>[&tab=…], whichever page it was opened from; that page (for Back and
+ * the sidebar's highlight) rides in the history entry's state instead. Older
+ * links with &view= still work.
+ */
 function readRoute(): Route {
   const q = new URLSearchParams(location.search);
-  const view = q.get("view") as View | null;
-  const tab = q.get("tab") as DetailTab | null;
+  const view = q.get("view");
+  const fromState = (history.state as { view?: unknown } | null)?.view;
+  const tab = q.get("tab") as DetailTarget | null;
   return {
-    view: view && VIEWS.includes(view) ? view : "dashboard",
+    view: isView(view) ? view : q.get("p") && isView(fromState) ? fromState : "dashboard",
     project: q.get("p"),
-    tab: tab && DETAIL_TABS.includes(tab) ? tab : "details",
+    tab: tab && DETAIL_TARGETS.includes(tab) ? tab : "details",
   };
 }
 
 function routeUrl(r: Route): string {
   const q = new URLSearchParams();
-  if (r.view !== "dashboard") q.set("view", r.view);
   if (r.project) {
     q.set("p", r.project);
     if (r.tab !== "details") q.set("tab", r.tab);
-  }
+  } else if (r.view !== "dashboard") q.set("view", r.view);
   const s = q.toString();
   return s ? `?${s}` : location.pathname;
 }
@@ -111,18 +119,25 @@ export default function Dashboard() {
   const [runningCheck, setRunningCheck] = useState(0);
 
   const [route, setRoute] = useState<Route>({ view: "dashboard", project: null, tab: "details" });
+  // Projects opened here, most recent first (the Dashboard's Recently opened), kept in settings.
+  const [recent, setRecent] = useState<RecentProject[]>([]);
+  useEffect(() => {
+    getJSON<RecentProject[]>("/api/recent")
+      .then(setRecent)
+      .catch(() => {});
+  }, []);
   const [query, setQuery] = useState("");
   const [chips, setChips] = useState<Set<ChipId>>(new Set());
   const [sort, setSort] = useState<Sort>({ key: "status", dir: "asc" });
   const [focusName, setFocusName] = useState<string | null>(null);
-  const [picker, setPicker] = useState<"search" | "select" | null>(null);
+  const [picker, setPicker] = useState<"search" | null>(null);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pending, setPending] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [prs, setPrs] = useState<PullRequestsState>({ data: null, error: null, loading: true });
   const [ci, setCi] = useState<CiState>({ data: null, error: null, loading: true });
-  /** A project the CI page should scroll to (from the Dashboard's Checks); cleared once shown. */
+  /** A project the Checks page should scroll to (from the Dashboard's Checks button); cleared once shown. */
   const [ciFocus, setCiFocus] = useState<string | null>(null);
   // Editor, terminal and rescan interval; loading them here also readies every Open in … label.
   const preferences = usePreferences();
@@ -130,8 +145,11 @@ export default function Dashboard() {
   // First scan and the overview; the URL's route applies once the list is known.
   useEffect(() => {
     let cancelled = false;
-    // Show where the URL points while the first scan runs (it's checked once the list is known).
-    setRoute(readRoute());
+    // Show where the URL points while the first scan runs (it's checked once the list is known),
+    // and give a project page its one address (an older link had &view= in it).
+    const first = readRoute();
+    setRoute(first);
+    history.replaceState({ view: first.view }, "", routeUrl(first));
     getJSON<ProjectInfo[]>("/api/projects")
       .then((data) => {
         if (cancelled) return;
@@ -322,9 +340,7 @@ export default function Dashboard() {
 
   // The order j / k walks: whatever list the current page shows.
   const navOrder =
-    route.view === "servers"
-      ? derived.servers
-      : route.view === "attention"
+    route.view === "attention"
         ? derived.attention
         : route.view === "projects" || route.view === "hidden"
           ? rows
@@ -332,14 +348,25 @@ export default function Dashboard() {
 
   const openItem = route.project ? (items.find((i) => i.project.name === route.project) ?? null) : null;
 
+  // Note each project as it's opened, for the Dashboard's Recently opened.
+  const openedName = openItem?.project.name ?? null;
+  useEffect(() => {
+    if (!openedName) return;
+    fetch("/api/recent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project: openedName }) })
+      .then((res) => (res.ok ? (res.json() as Promise<RecentProject[]>) : null))
+      .then((list) => list && setRecent(list))
+      .catch(() => {});
+  }, [openedName]);
+
   // ---- Navigation ----
 
   const navigate = (patch: Partial<Route>, { replace = false } = {}) => {
     const next: Route = { ...route, ...patch };
     if (patch.project !== undefined && patch.project !== route.project && patch.tab === undefined) next.tab = "details";
     const url = routeUrl(next);
-    if (replace) history.replaceState(null, "", url);
-    else history.pushState(null, "", url);
+    // The page it came from rides in the history entry (not the address), for Back and the sidebar.
+    if (replace) history.replaceState({ view: next.view }, "", url);
+    else history.pushState({ view: next.view }, "", url);
     setRoute(next);
   };
 
@@ -357,10 +384,8 @@ export default function Dashboard() {
     if (route.project) navigate({ project: null });
   };
 
-  const toggleNav = () => {
-    if (matchMedia("(min-width: 1024px)").matches) setNavCollapsed((c) => !c);
-    else setDrawerOpen((o) => !o);
-  };
+  // ☰ shows on small screens only (the sidebar collapses from its own button): it opens the drawer.
+  const toggleNav = () => setDrawerOpen((o) => !o);
 
   // ⌘K / Ctrl+K, or "/" outside a text field, opens search.
   useEffect(() => {
@@ -575,7 +600,7 @@ export default function Dashboard() {
   };
 
   const folderLabel = dirInfo?.display ?? "your projects folder";
-  const ctx: Ctx = { items, overview, ports, pending, errors, scannedAt, scanning: loading, projectsDir: folderLabel, docker, dockerStarting, actions };
+  const ctx: Ctx = { items, overview, ports, pending, errors, scannedAt, scanning: loading, docker, dockerStarting, actions };
   // Wait for the requirements too, so a missing one never flashes the dashboard first.
   const initialLoad = (loading && projects.length === 0) || !requirements || setupCompletedAt === undefined;
   // Until the first scan finishes, counts would read 0: show them as unknown instead.
@@ -633,7 +658,7 @@ export default function Dashboard() {
     content = (
       <div className="flex h-full items-center justify-center gap-3 text-[14px] text-fg-2">
         <LoaderCircle aria-hidden size={20} className="animate-spin text-brand" />
-        Scanning {folderLabel}…
+        Scanning your project folders…
       </div>
     );
   } else if (error && projects.length === 0) {
@@ -665,7 +690,7 @@ export default function Dashboard() {
       <>
         <TitleBar title="Preferences" />
         <PageBody className="max-w-3xl!">
-          <Preferences projectsDir={folderLabel} />
+          <Preferences onChangeMainFolder={() => go("folder")} onFoldersChanged={rescan} />
         </PageBody>
       </>
     );
@@ -685,8 +710,6 @@ export default function Dashboard() {
         key={name}
         project={openItem.project}
         state={openItem.state}
-        entry={overview?.entries[name]}
-        overviewLoaded={!!overview}
         tab={route.tab}
         onTab={(tab) => navigate({ tab }, { replace: true })}
         onBack={back}
@@ -705,7 +728,7 @@ export default function Dashboard() {
   } else {
     switch (route.view) {
       case "dashboard":
-        content = <DashboardView ctx={ctx} visible={derived.visible} attention={derived.attention} servers={derived.servers} />;
+        content = <DashboardView ctx={ctx} visible={derived.visible} attention={derived.attention} servers={derived.servers} recent={recent} />;
         break;
       case "projects":
       case "hidden":
@@ -724,9 +747,6 @@ export default function Dashboard() {
             focusName={focusName}
           />
         );
-        break;
-      case "servers":
-        content = <RunningView ctx={ctx} items={derived.servers} />;
         break;
       case "ports":
         content = <PortsView ctx={ctx} />;
@@ -758,11 +778,9 @@ export default function Dashboard() {
         onToggleNav={toggleNav}
         onHome={() => go("dashboard")}
         currentProject={route.project}
-        onPickProject={() => setPicker("select")}
         onSearch={() => setPicker("search")}
         scannedAt={scannedAt}
         scanning={loading}
-        projectsDir={folderLabel}
         onRescan={rescan}
         view={route.view}
         hiddenCount={firstScan ? undefined : derived.counts.hidden}
@@ -793,14 +811,15 @@ export default function Dashboard() {
           {docker && (docker.state === "stopped" || docker.state === "error") && !dockerDismissed && !(route.view === "containers" && !route.project) && (
             <DockerNotice docker={docker} starting={dockerStarting} onStart={startDocker} onDismiss={() => setDockerDismissed(true)} />
           )}
-          <main key={route.project ?? route.view} className="min-h-0 flex-1 overflow-y-auto">
+          <main key={route.project ?? route.view} className={`min-h-0 flex-1 overflow-y-auto ${!route.project && (route.view === "dashboard" || route.view === "ports") ? "dash-texture" : ""}`}>
             {content}
           </main>
         </div>
       </div>
+      <StatusBar />
       {picker && (
         <ProjectPicker
-          title={picker === "select" ? "Select a project" : "Search"}
+          title="Go to"
           items={items}
           currentProject={route.project}
           onOpenProject={(name) => open(name)}

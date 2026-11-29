@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Circle, CircleCheck, CircleX, ExternalLink, GitPullRequest, LoaderCircle, RefreshCw, type LucideIcon } from "lucide-react";
+import { Circle, CircleCheck, CircleX, LoaderCircle, RefreshCw, type LucideIcon } from "lucide-react";
 import { timeAgo } from "@/lib/format";
 import type { CheckState, GitHubStatus } from "@/lib/types";
-import { Badge, Button, EmptyState, LinkButton, Panel } from "./ui";
+import { Badge, Button, Panel } from "./ui";
 
 function checkTone(state: CheckState | null): { Icon: LucideIcon; tone: string; word: string } {
   if (state === "SUCCESS") return { Icon: CircleCheck, tone: "text-ok", word: "Passing" };
@@ -20,6 +20,12 @@ async function load(projectName: string, fresh: boolean) {
   return body as GitHubStatus;
 }
 
+/**
+ * The project's GitHub repo, at the top of its Details tab: CI on the current
+ * branch, open pull requests and issues, failing checks, and the open pull
+ * requests themselves when there are any. Cached on the server; Refresh asks
+ * GitHub again.
+ */
 export default function GitHubPanel({ projectName, className = "" }: { projectName: string; className?: string }) {
   const [data, setData] = useState<GitHubStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,21 +64,13 @@ export default function GitHubPanel({ projectName, className = "" }: { projectNa
   const ciTone = checkTone(ci && ci.total > 0 ? ci.state : null);
 
   return (
-    <div className={`space-y-4 ${className}`}>
+    <div className={`space-y-6 ${className}`}>
+      {/* The repo's link is under the project's name, so no "Open on GitHub" here. */}
       <Panel
         id="github-heading"
-        title="Checks"
+        title="GitHub"
         description={data ? `${data.repo} · updated ${timeAgo(data.fetchedAt)}` : undefined}
-        actions={
-          <>
-            {repoUrl && (
-              <LinkButton size="sm" icon={ExternalLink} href={repoUrl}>
-                Open on GitHub
-              </LinkButton>
-            )}
-            <Button size="sm" icon={RefreshCw} spin={refreshing} onClick={refresh} disabled={refreshing} aria-label="Refresh from GitHub" title="Refresh" />
-          </>
-        }
+        actions={<Button size="sm" icon={RefreshCw} spin={refreshing} onClick={refresh} disabled={refreshing} aria-label="Refresh from GitHub" title="Refresh" />}
       >
         {error ? (
           <p className="text-[13px] text-fg-2">{error}</p>
@@ -150,39 +148,36 @@ export default function GitHubPanel({ projectName, className = "" }: { projectNa
         )}
       </Panel>
 
-      {data && (
+      {/* Only when there are some: the count above already says when there aren't. */}
+      {data && data.pullRequests.length > 0 && (
         <Panel id="prs-heading" title="Pull requests" count={data.pullRequests.length} bodyClassName="">
-          {data.pullRequests.length === 0 ? (
-            <EmptyState icon={GitPullRequest} title="No open pull requests" />
-          ) : (
-            <ul className="divide-y divide-line">
-              {data.pullRequests.map((pr) => {
-                const tone = checkTone(pr.checks);
-                return (
-                  <li key={pr.number}>
-                    <a href={pr.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-3 px-5 py-3.5 hover:bg-subtle">
-                      <tone.Icon aria-label={`Checks ${tone.word}`} size={15} strokeWidth={2.25} className={`mt-0.5 shrink-0 ${tone.tone}`} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13.5px] wrap-break-word text-fg">
-                          {pr.title} <span className="text-fg-3">#{pr.number}</span>
-                        </span>
-                        <span className="mt-0.5 block text-[12px] text-fg-3">
-                          {pr.author === data.viewer ? "You" : (pr.author ?? "unknown")} · <span className="font-mono">{pr.branch}</span> · updated{" "}
-                          {timeAgo(pr.updatedAt)}
-                        </span>
+          <ul className="divide-y divide-line">
+            {data.pullRequests.map((pr) => {
+              const tone = checkTone(pr.checks);
+              return (
+                <li key={pr.number}>
+                  <a href={pr.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-3 px-5 py-3.5 hover:bg-subtle">
+                    <tone.Icon aria-label={`Checks ${tone.word}`} size={15} strokeWidth={2.25} className={`mt-0.5 shrink-0 ${tone.tone}`} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13.5px] wrap-break-word text-fg">
+                        {pr.title} <span className="text-fg-3">#{pr.number}</span>
                       </span>
-                      <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                        {pr.reviewRequestedFromYou && <Badge tone="warn">Your review</Badge>}
-                        {pr.draft && <Badge>Draft</Badge>}
-                        {pr.reviewDecision === "APPROVED" && <Badge tone="ok">Approved</Badge>}
-                        {pr.reviewDecision === "CHANGES_REQUESTED" && <Badge tone="bad">Changes requested</Badge>}
+                      <span className="mt-0.5 block text-[12px] text-fg-3">
+                        {pr.author === data.viewer ? "You" : (pr.author ?? "unknown")} · <span className="font-mono">{pr.branch}</span> · updated{" "}
+                        {timeAgo(pr.updatedAt)}
                       </span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                    </span>
+                    <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                      {pr.reviewRequestedFromYou && <Badge tone="warn">Your review</Badge>}
+                      {pr.draft && <Badge>Draft</Badge>}
+                      {pr.reviewDecision === "APPROVED" && <Badge tone="ok">Approved</Badge>}
+                      {pr.reviewDecision === "CHANGES_REQUESTED" && <Badge tone="bad">Changes requested</Badge>}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
         </Panel>
       )}
     </div>

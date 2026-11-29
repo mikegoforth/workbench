@@ -293,7 +293,6 @@ describe("scanProject", () => {
     fs.mkdirSync(path.join(projects, "ctx"));
     const { scanProject } = await load();
     const project = await scanProject("ctx", {
-      root: projects,
       notes: { ctx: { notes: "From context", todos: [] } },
       hidden: new Set(["ctx"]),
       parked: { ctx: "fp" },

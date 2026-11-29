@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import { GitCommitHorizontal } from "lucide-react";
 import { ageShort, timeAgo } from "@/lib/format";
 import type { GitHistory } from "@/lib/types";
-import { Badge, EmptyState, Panel, Segmented, ShowAll, TextButton } from "./ui";
+import { Badge, EmptyState, Panel, Segmented, ShowAll } from "./ui";
 
 const LIMIT = 10;
 
-// One fetch per project per repo change, shared by Recent commits and History.
+// One fetch per project per repo change, shared by History and the summary's stash count.
 const cache = new Map<string, { key: string; promise: Promise<GitHistory> }>();
 
 function loadHistory(projectName: string, refreshKey: string): Promise<GitHistory> {
@@ -85,40 +85,6 @@ function Loading({ error }: { error: string | null }) {
     <p className="px-5 py-3.5 text-[13px] font-medium text-bad">{error}</p>
   ) : (
     <p className="px-5 py-3.5 text-[13px] text-fg-3">Reading the log…</p>
-  );
-}
-
-/** The last few commits, for the project overview. */
-export function RecentCommits({
-  projectName,
-  repoUrl,
-  refreshKey,
-  onViewAll,
-  className = "",
-}: {
-  projectName: string;
-  repoUrl?: string;
-  refreshKey: string;
-  onViewAll?: () => void;
-  className?: string;
-}) {
-  const { data, error } = useGitHistory(projectName, refreshKey);
-  return (
-    <Panel
-      id="recent-heading"
-      title="Recent commits"
-      className={className}
-      bodyClassName=""
-      actions={onViewAll ? <TextButton onClick={onViewAll}>View history</TextButton> : undefined}
-    >
-      {!data ? (
-        <Loading error={error} />
-      ) : data.commits.length === 0 ? (
-        <EmptyState icon={GitCommitHorizontal} title="No commits yet" />
-      ) : (
-        <CommitRows commits={data.commits.slice(0, 5)} repoUrl={repoUrl} />
-      )}
-    </Panel>
   );
 }
 

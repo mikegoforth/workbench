@@ -51,6 +51,37 @@ describe("readSettings", () => {
     expect(readSettings()).toEqual({ hiddenProjects: ["alpha", "beta"], parked: { alpha: "ci:CI failing" } });
   });
 
+  it("keeps recently opened projects that are well formed, newest first, each once, at most 10", async () => {
+    const at = (min: number) => new Date(Date.UTC(2026, 10, 28, 12, min)).toISOString();
+    save({
+      recentProjects: [
+        { name: "old", at: at(1) },
+        { name: "new", at: at(30) },
+        { name: "new", at: at(2) },
+        { name: "", at: at(3) },
+        { name: "__proto__", at: at(4) },
+        { name: "bad-time", at: "yesterday" },
+        "junk",
+        ...Array.from({ length: 12 }, (_, i) => ({ name: `p${i}`, at: at(5 + i) })),
+      ],
+    });
+    const { readSettings } = await load();
+    const names = readSettings().recentProjects!.map((r) => r.name);
+    expect(names[0]).toBe("new");
+    expect(names).toHaveLength(10);
+    expect(names).not.toContain("old");
+    expect(names.filter((n) => n === "new")).toHaveLength(1);
+  });
+
+  it("puts a project just opened first", async () => {
+    const { withRecent } = await load();
+    const list = [
+      { name: "a", at: "2026-11-28T10:00:00.000Z" },
+      { name: "b", at: "2026-11-28T09:00:00.000Z" },
+    ];
+    expect(withRecent(list, "b", "2026-11-28T11:00:00.000Z").map((r) => r.name)).toEqual(["b", "a"]);
+  });
+
   it("reads the projects folder and setup time", async () => {
     save({ projectsDir: "/Users/me/code", setupCompletedAt: "2026-11-09T00:00:00.000Z" });
     const { readSettings } = await load();

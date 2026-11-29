@@ -122,7 +122,7 @@ export default function CiView({
 
   return (
     <>
-      <TitleBar title="CI" />
+      <TitleBar title="Checks" />
       <PageBody>
         <div className="flex max-w-4xl flex-col gap-6">
           {ci.error && ci.data && (

@@ -82,6 +82,7 @@ const container = (project: string | null, service: string, image: string): Port
   stack: project,
   service,
   stackDir: "",
+  health: null,
 });
 const dev = (project: string): PortOwner => ({ kind: "run", project, slot: "dev", task: "dev", script: null });
 
