@@ -18,7 +18,9 @@ function tokenMatches(sent: string | null, expected: string): boolean {
  * Runs for every /api request (src/proxy.ts) and again in each route.
  *
  * - The Host header must be a loopback name. This blocks DNS-rebinding pages
- *   and requests that reach the dev server over the LAN.
+ *   (a browser sends the page's own host name). It doesn't stop another
+ *   machine, which can send any Host it likes; the server listening on
+ *   127.0.0.1 only (package.json's dev and start, the desktop app) does.
  * - In the desktop app, WORKBENCH_API_TOKEN is a random secret made at each
  *   launch, and the app's window sends it on every request. Other programs on
  *   this Mac can reach 127.0.0.1 too, but don't know it, so they can't start

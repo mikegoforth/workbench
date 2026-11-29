@@ -6,7 +6,7 @@ You need [Node.js](https://nodejs.org/en/download) 22.12 or later, plus the tool
 
 ```bash
 npm install
-npm run dev            # http://localhost:3000
+npm run dev            # http://localhost:3210 (this computer only)
 ```
 
 To build the desktop app for the system you're on, run `npm run desktop:dist`: a `.dmg` on macOS, an installer on Windows, or AppImages on Linux, in `release/`.
@@ -15,7 +15,7 @@ To build the desktop app for the system you're on, run `npm run desktop:dist`: a
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Development server on localhost:3000 |
+| `npm run dev` | Development server on 127.0.0.1:3210, reachable from this computer only. Its own port, so it never competes with the projects it runs for 3000 |
 | `npm run build` | Production build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Generate Next's route types, then run TypeScript |

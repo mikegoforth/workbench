@@ -14,7 +14,7 @@ Only the latest release gets fixes. The desktop app checks for updates at launch
 
 Workbench runs commands on your computer (git, npm scripts, Docker), so its API is locked down:
 
-- **Local only.** The server listens on `127.0.0.1` and refuses requests whose `Host` isn't a loopback name, which blocks DNS-rebinding pages.
+- **Local only.** The server listens on `127.0.0.1` only (the desktop app on a random port; `npm run dev` and `npm start` on 3210), so nothing on your network can reach it. It also refuses requests whose `Host` isn't a loopback name, which blocks DNS-rebinding pages. That check alone wouldn't stop another machine, which can send any `Host` it likes: the loopback address does.
 - **Only its own window.** In the desktop app, a random secret made at each launch must accompany every API request, so other programs on the computer can't use the API.
 - **No cross-site writes.** Writes must send `Content-Type: application/json`, which a cross-site page can't do without a CORS preflight that's never approved. This is checked for every API request before it reaches a route, so a new route can't forget it, and again in each route.
 - **No arbitrary paths or commands.** Project names must be folders in the projects folder, file paths must resolve (through symlinks) inside the project, and commands run with fixed arguments, never through a shell. A lint rule fails the build on any way of running one through a shell (`exec`, `execSync`, or a `shell` option).
