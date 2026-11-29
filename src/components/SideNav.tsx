@@ -1,22 +1,20 @@
 "use client";
 
 import {
-  ChevronsLeft,
-  ChevronsRight,
   Container,
+  PanelLeftClose,
+  PanelLeftOpen,
   EthernetPort,
   FolderGit2,
   GitCommitHorizontal,
   GitPullRequest,
-  LayoutDashboard,
   ListTodo,
   ShieldCheck,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 import type { Tone } from "@/lib/status";
-import { Count } from "./ui";
-import WhatsNew from "./WhatsNew";
+import { Button, Count } from "./ui";
 import { VIEW_TITLE, type Counts, type View } from "./model";
 
 interface NavItem {
@@ -29,7 +27,9 @@ interface NavItem {
 
 /**
  * The console's left navigation: one product, its pages grouped by purpose.
- * Collapses to an icon rail on desktop and becomes a drawer on small screens.
+ * Collapses to an icon rail on desktop, from the button at its bottom right
+ * (centred in the rail); on small screens it's a drawer, opened from ☰ in the
+ * top bar.
  */
 export default function SideNav({
   view,
@@ -53,11 +53,11 @@ export default function SideNav({
   ciCount?: number;
   collapsed: boolean;
   onGo: (view: View) => void;
+  /** Collapse or expand it; desktop only (the drawer has none). */
   onToggleCollapsed?: () => void;
   className?: string;
 }) {
   const groups: { title?: string; items: NavItem[] }[] = [
-    { items: [{ view: "dashboard", icon: LayoutDashboard }] },
     {
       title: "Resources",
       items: [
@@ -138,21 +138,19 @@ export default function SideNav({
           </div>
         ))}
       </div>
-      <div className="space-y-0.5 border-t border-line p-2">
-        <WhatsNew collapsed={collapsed} />
-        {onToggleCollapsed && (
-          <button
-            type="button"
+      {onToggleCollapsed && (
+        <div className={`flex p-2 ${collapsed ? "justify-center" : "justify-end"}`}>
+          <Button
+            variant="plain"
+            size="sm"
+            icon={collapsed ? PanelLeftOpen : PanelLeftClose}
             onClick={onToggleCollapsed}
-            className={`flex h-10 w-full items-center gap-3.5 rounded-lg text-[13px] text-fg-2 hover:bg-hover hover:text-fg ${collapsed ? "justify-center" : "pr-3 pl-4"}`}
             aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-expanded={!collapsed}
             title={collapsed ? "Expand navigation" : "Collapse navigation"}
-          >
-            {collapsed ? <ChevronsRight aria-hidden size={18} /> : <ChevronsLeft aria-hidden size={18} />}
-            {!collapsed && "Collapse"}
-          </button>
-        )}
-      </div>
+          />
+        </div>
+      )}
     </nav>
   );
 }

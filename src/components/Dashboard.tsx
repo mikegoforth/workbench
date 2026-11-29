@@ -28,13 +28,14 @@ import { queryRows, type ChipId, type Sort, type SortKey } from "./projectQuery"
 import ProjectsView from "./ProjectsView";
 import PortsView from "./PortsView";
 import SideNav from "./SideNav";
+import StatusBar from "./StatusBar";
 import TodosView from "./TodosView";
 import { usePreferences } from "./usePreferences";
 
 const RUNNING_POLL_MS = 5000;
 // The server caches a minute; this keeps the nav's review count current without hammering GitHub.
 const PULL_REQUESTS_POLL_MS = 3 * 60_000;
-// Same for CI and the nav's failing count; the CI page itself rechecks every 30s while anything runs.
+// Same for CI and the nav's failing count; the Checks page itself rechecks every 30s while anything runs.
 const CI_POLL_MS = 3 * 60_000;
 const DOCKER_WAIT_MS = 120_000;
 
@@ -129,14 +130,14 @@ export default function Dashboard() {
   const [chips, setChips] = useState<Set<ChipId>>(new Set());
   const [sort, setSort] = useState<Sort>({ key: "status", dir: "asc" });
   const [focusName, setFocusName] = useState<string | null>(null);
-  const [picker, setPicker] = useState<"search" | "select" | null>(null);
+  const [picker, setPicker] = useState<"search" | null>(null);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pending, setPending] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [prs, setPrs] = useState<PullRequestsState>({ data: null, error: null, loading: true });
   const [ci, setCi] = useState<CiState>({ data: null, error: null, loading: true });
-  /** A project the CI page should scroll to (from the Dashboard's Checks); cleared once shown. */
+  /** A project the Checks page should scroll to (from the Dashboard's Checks button); cleared once shown. */
   const [ciFocus, setCiFocus] = useState<string | null>(null);
   // Editor, terminal and rescan interval; loading them here also readies every Open in … label.
   const preferences = usePreferences();
@@ -383,10 +384,8 @@ export default function Dashboard() {
     if (route.project) navigate({ project: null });
   };
 
-  const toggleNav = () => {
-    if (matchMedia("(min-width: 1024px)").matches) setNavCollapsed((c) => !c);
-    else setDrawerOpen((o) => !o);
-  };
+  // ☰ shows on small screens only (the sidebar collapses from its own button): it opens the drawer.
+  const toggleNav = () => setDrawerOpen((o) => !o);
 
   // ⌘K / Ctrl+K, or "/" outside a text field, opens search.
   useEffect(() => {
@@ -601,7 +600,7 @@ export default function Dashboard() {
   };
 
   const folderLabel = dirInfo?.display ?? "your projects folder";
-  const ctx: Ctx = { items, overview, ports, pending, errors, scannedAt, scanning: loading, projectsDir: folderLabel, docker, dockerStarting, actions };
+  const ctx: Ctx = { items, overview, ports, pending, errors, scannedAt, scanning: loading, docker, dockerStarting, actions };
   // Wait for the requirements too, so a missing one never flashes the dashboard first.
   const initialLoad = (loading && projects.length === 0) || !requirements || setupCompletedAt === undefined;
   // Until the first scan finishes, counts would read 0: show them as unknown instead.
@@ -659,7 +658,7 @@ export default function Dashboard() {
     content = (
       <div className="flex h-full items-center justify-center gap-3 text-[14px] text-fg-2">
         <LoaderCircle aria-hidden size={20} className="animate-spin text-brand" />
-        Scanning {folderLabel}…
+        Scanning your project folders…
       </div>
     );
   } else if (error && projects.length === 0) {
@@ -779,11 +778,9 @@ export default function Dashboard() {
         onToggleNav={toggleNav}
         onHome={() => go("dashboard")}
         currentProject={route.project}
-        onPickProject={() => setPicker("select")}
         onSearch={() => setPicker("search")}
         scannedAt={scannedAt}
         scanning={loading}
-        projectsDir={folderLabel}
         onRescan={rescan}
         view={route.view}
         hiddenCount={firstScan ? undefined : derived.counts.hidden}
@@ -819,9 +816,10 @@ export default function Dashboard() {
           </main>
         </div>
       </div>
+      <StatusBar />
       {picker && (
         <ProjectPicker
-          title={picker === "select" ? "Select a project" : "Search"}
+          title="Go to"
           items={items}
           currentProject={route.project}
           onOpenProject={(name) => open(name)}

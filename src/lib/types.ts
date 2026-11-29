@@ -146,7 +146,7 @@ export interface ContainerRow {
   ports: number[];
   /** Compose service, if Compose created it. */
   service: string | null;
-  /** Why it needs a look, by the same rules as Needs attention; null if it doesn't. */
+  /** Why it needs a look, by the same rules as Alerts; null if it doesn't. */
   problem: ContainerProblem["kind"] | null;
 }
 

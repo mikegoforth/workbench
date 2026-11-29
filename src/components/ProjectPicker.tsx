@@ -4,15 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CornerDownLeft, EyeOff, LayoutDashboard, Search, X } from "lucide-react";
 import { ageShort } from "@/lib/format";
 import { Button, Kbd, StatusIcon } from "./ui";
-import { VIEW_TITLE, VIEWS, type Item, type View } from "./model";
+import { VIEW_ALIASES, VIEW_TITLE, VIEWS, type Item, type View } from "./model";
 
 type Row = { kind: "page"; view: View } | { kind: "project"; item: Item };
 
 const matches = (q: string, ...fields: (string | undefined)[]) => fields.some((f) => f?.toLowerCase().includes(q));
 
 /**
- * The "Select a project" dialog, which is also the search box: projects (and
- * pages) matching the query, arrow keys to move, Enter to open.
+ * The search box's dialog, the way to a project or page from anywhere (also
+ * ⌘K or /): projects (and pages) matching the query, arrow keys to move,
+ * Enter to open.
  */
 export default function ProjectPicker({
   title,
@@ -35,7 +36,7 @@ export default function ProjectPicker({
 
   const rows = useMemo<Row[]>(() => {
     const q = query.trim().toLowerCase();
-    const pages: Row[] = q ? VIEWS.filter((v) => matches(q, VIEW_TITLE[v])).map((view) => ({ kind: "page", view })) : [];
+    const pages: Row[] = q ? VIEWS.filter((v) => matches(q, VIEW_TITLE[v], ...(VIEW_ALIASES[v] ?? []))).map((view) => ({ kind: "page", view })) : [];
     const projects = items
       .filter(({ project: p }) => !q || matches(q, p.name, p.branch, p.notes, p.lastCommitMessage))
       .sort((a, b) => {

@@ -32,15 +32,22 @@ export const TAB_OF: Record<DetailTarget, DetailTab> = {
   readme: "readme",
 };
 
+/** Older names a page went by, so search still finds it by them. */
+export const VIEW_ALIASES: Partial<Record<View, string[]>> = {
+  attention: ["Needs attention"],
+  ci: ["CI"],
+  activity: ["Activity"],
+};
+
 export const VIEW_TITLE: Record<View, string> = {
   dashboard: "Dashboard",
   projects: "Projects",
   containers: "Containers",
   ports: "Ports",
-  attention: "Needs attention",
-  ci: "CI",
+  attention: "Alerts",
+  ci: "Checks",
   pulls: "Pull requests",
-  activity: "Activity",
+  activity: "Commits",
   todos: "Todos",
   hidden: "Hidden projects",
   preferences: "Preferences",
@@ -60,7 +67,7 @@ export interface Actions {
   /** Open a project at one of its tabs. */
   openTab: (name: string, tab: DetailTarget) => void;
   go: (view: View) => void;
-  /** Open the CI page at a project's rows. */
+  /** Open the Checks page at a project's rows. */
   showCi: (name: string) => void;
   pull: (name: string) => Promise<void>;
   /** Put a project the server just rescanned (after a git action) in place of the old one. */
@@ -88,8 +95,6 @@ export interface Ctx {
   errors: Record<string, string>;
   scannedAt: string | null;
   scanning: boolean;
-  /** The folder being scanned, for display (e.g. ~/Projects). */
-  projectsDir: string;
   /** The Docker daemon, from the running poll (null until the first poll). */
   docker: DockerDaemon | null;
   dockerStarting: boolean;
