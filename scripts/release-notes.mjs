@@ -1,6 +1,6 @@
-// Prints the GitHub release description for a version tag, from the same notes
-// What's new shows in the app (src/lib/releaseNotes.ts), plus which file to
-// download. Used by the release workflow:
+// Prints the GitHub release description for a version tag from
+// src/lib/releaseNotes.ts: the highlights What's new shows in the app, every
+// change (which the app links to here), and which file to download. Used by the release workflow:
 //   node scripts/release-notes.mjs v0.1.2 > release-notes.md
 // Node 22.18+ / 24 runs the TypeScript module directly (type stripping).
 import { RELEASES } from "../src/lib/releaseNotes.ts";
@@ -16,6 +16,9 @@ if (!release) {
 const HEADINGS = { new: "New", changed: "Changed", fixed: "Fixed", security: "Security" };
 const lines = [];
 if (release.summary) lines.push(release.summary, "");
+if (release.highlights?.length) {
+  lines.push("### Highlights", "", ...release.highlights.map((h) => `- **${h.title}**: ${h.text}`), "");
+}
 for (const [kind, heading] of Object.entries(HEADINGS)) {
   const changes = release.changes.filter((c) => c.kind === kind);
   if (!changes.length) continue;

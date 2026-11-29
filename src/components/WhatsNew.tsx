@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { X } from "lucide-react";
-import { APP_VERSION, formatReleaseDate, releasesUpTo, type ChangeKind, type Release } from "@/lib/releaseNotes";
+import { ChevronDown, ExternalLink, X } from "lucide-react";
+import { APP_VERSION, formatReleaseDate, releaseUrl, releasesUpTo, type ChangeKind, type Release } from "@/lib/releaseNotes";
 import type { Tone } from "@/lib/status";
-import { Badge, Button, Dialog } from "./ui";
+import { Badge, Button, Dialog, TextButton } from "./ui";
 
 // Which version's notes were last opened. Unset on a first install, so a new
 // user isn't nudged; after an update it no longer matches, which shows the dot.
@@ -94,8 +94,11 @@ export default function WhatsNew() {
   );
 }
 
+/** Notes for the version you're on, with earlier releases a click away. */
 function ReleaseNotesDialog({ onClose }: { onClose: () => void }) {
   const closeButton = useRef<HTMLButtonElement>(null);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const [latest, ...earlier] = RELEASES;
 
   useEffect(() => {
     closeButton.current?.focus();
@@ -116,36 +119,85 @@ function ReleaseNotesDialog({ onClose }: { onClose: () => void }) {
       </header>
 
       <div tabIndex={0} aria-label="Release notes" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 focus-visible:-outline-offset-2">
-        {RELEASES.map((release) => {
-          const current = release.version === APP_VERSION;
-          return (
-            <section key={release.version} aria-labelledby={`release-${release.version}`} className="border-b border-line py-5 last:border-b-0">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h3 id={`release-${release.version}`} className="text-[15px] font-medium text-fg tabular-nums">
-                  Version {release.version}
-                </h3>
-                {release.date && (
-                  <time dateTime={release.date} className="text-[12.5px] text-fg-3">
-                    {formatReleaseDate(release.date)}
-                  </time>
-                )}
-                {current && (
-                  <Badge tone="info" className="self-center">
-                    Installed
-                  </Badge>
-                )}
-              </div>
-              <ReleaseChanges summary={release.summary} changes={release.changes} />
-            </section>
-          );
-        })}
+        {latest && <ReleaseSection release={latest} />}
+        {earlier.length > 0 && (
+          <>
+            <div className="border-t border-line py-4">
+              <TextButton onClick={() => setShowEarlier((s) => !s)} aria-expanded={showEarlier} aria-controls="earlier-releases" className="inline-flex items-center gap-1">
+                {showEarlier ? "Hide earlier releases" : `Show ${earlier.length} earlier ${earlier.length === 1 ? "release" : "releases"}`}
+                <ChevronDown aria-hidden size={14} strokeWidth={2} className={`transition-transform ${showEarlier ? "rotate-180" : ""}`} />
+              </TextButton>
+            </div>
+            <div id="earlier-releases" hidden={!showEarlier}>
+              {earlier.map((release) => (
+                <ReleaseSection key={release.version} release={release} className="border-t border-line" />
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </Dialog>
   );
 }
 
-/** A release's summary and its changes, each marked New, Changed, Fixed or Security. Also shown for an update on offer. */
-export function ReleaseChanges({ summary, changes }: Pick<Release, "summary" | "changes">) {
+function ReleaseSection({ release, className = "" }: { release: Release; className?: string }) {
+  return (
+    <section aria-labelledby={`release-${release.version}`} className={`py-5 ${className}`}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h3 id={`release-${release.version}`} className="text-[15px] font-medium text-fg tabular-nums">
+          Version {release.version}
+        </h3>
+        {release.date && (
+          <time dateTime={release.date} className="text-[12.5px] text-fg-3">
+            {formatReleaseDate(release.date)}
+          </time>
+        )}
+        {release.version === APP_VERSION && (
+          <Badge tone="info" className="self-center">
+            Installed
+          </Badge>
+        )}
+      </div>
+      <ReleaseNotes highlights={release.highlights} summary={release.summary} changes={release.changes} url={releaseUrl(release.version)} />
+    </section>
+  );
+}
+
+/**
+ * What a release brings: its highlights (or, for an older release without
+ * any, its list of changes), then a link to the full release notes on GitHub.
+ * Also shown for an update on offer.
+ */
+export function ReleaseNotes({ highlights, summary, changes, url }: Pick<Release, "highlights" | "summary" | "changes"> & { url?: string }) {
+  return (
+    <>
+      {highlights?.length ? (
+        <ul className="mt-3.5 space-y-3.5">
+          {highlights.map((h) => (
+            <li key={h.title} className="flex gap-3">
+              <span aria-hidden className="mt-[7px] size-1.5 shrink-0 rounded-full bg-brand" />
+              <div className="max-w-[62ch]">
+                <p className="text-[14px] font-medium text-fg">{h.title}</p>
+                <p className="mt-0.5 text-[13.5px] leading-relaxed text-fg-2">{h.text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ReleaseChanges summary={summary} changes={changes} />
+      )}
+      {url && (
+        <a href={url} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1 text-[13px] text-brand-text hover:underline">
+          Full release notes on GitHub
+          <ExternalLink aria-hidden size={12} strokeWidth={2} />
+        </a>
+      )}
+    </>
+  );
+}
+
+/** A release's summary and its changes, each marked New, Changed, Fixed or Security. */
+function ReleaseChanges({ summary, changes }: Pick<Release, "summary" | "changes">) {
   return (
     <>
       {summary && <p className="mt-1.5 text-[13.5px] text-fg-2">{summary}</p>}

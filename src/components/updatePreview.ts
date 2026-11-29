@@ -33,7 +33,7 @@ function createFake(state: PreviewState): WorkbenchDesktop {
     current: "0.1.4",
     version: "1.0.0",
     releaseUrl,
-    notes: state === "no-notes" || !release ? undefined : { date: release.date, summary: release.summary, changes: release.changes },
+    notes: state === "no-notes" || !release ? undefined : { date: release.date, summary: release.summary, highlights: release.highlights, changes: release.changes },
   };
   let status: UpdateStatus =
     state === "manual"

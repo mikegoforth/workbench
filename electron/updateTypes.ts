@@ -31,6 +31,7 @@ export interface UpdateNotes {
   /** Release day, YYYY-MM-DD. */
   date?: string;
   summary?: string;
+  highlights?: { title: string; text: string }[];
   changes: { kind: "new" | "changed" | "fixed" | "security"; text: string }[];
 }
 

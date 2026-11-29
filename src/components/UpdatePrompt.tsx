@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, ExternalLink, RotateCw, X } from "lucide-react";
-import { formatReleaseDate } from "@/lib/releaseNotes";
+import { Download, RotateCw, X } from "lucide-react";
+import { formatReleaseDate, releaseUrl as githubReleaseUrl } from "@/lib/releaseNotes";
 import type { UpdateStatus, WorkbenchDesktop } from "../../electron/updateTypes";
 import { Button, Dialog, LinkButton } from "./ui";
 import { previewDesktop } from "./updatePreview";
-import { ReleaseChanges } from "./WhatsNew";
+import { ReleaseNotes } from "./WhatsNew";
 
 declare global {
   interface Window {
@@ -120,7 +120,8 @@ function UpdateDialog({ offer, title, onClose }: { offer: Offer; title: string; 
   // while you're typing, and an Enter meant for something else mustn't restart the app.
   const [installing, setInstalling] = useState(false);
 
-  const { version, current, notes, releaseUrl } = offer;
+  const { version, current, notes } = offer;
+  const releaseUrl = offer.releaseUrl ?? githubReleaseUrl(version);
   const percent = offer.state === "downloading" ? (offer.percent ?? 0) : 100;
 
   return (
@@ -143,25 +144,15 @@ function UpdateDialog({ offer, title, onClose }: { offer: Offer; title: string; 
       </header>
 
       <div tabIndex={0} aria-label={`What's new in ${version}`} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 focus-visible:-outline-offset-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h3 className="text-[15px] font-medium text-fg">What&apos;s new</h3>
-          {releaseUrl && notes && (
-            <a href={releaseUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12.5px] text-brand-text hover:underline">
-              Release on GitHub
-              <ExternalLink aria-hidden size={12} strokeWidth={2} />
-            </a>
-          )}
-        </div>
+        <h3 className="text-[15px] font-medium text-fg">What&apos;s new</h3>
         {notes ? (
-          <ReleaseChanges summary={notes.summary} changes={notes.changes} />
+          <ReleaseNotes highlights={notes.highlights} summary={notes.summary} changes={notes.changes} url={releaseUrl} />
         ) : (
           <p className="mt-1.5 text-[13.5px] text-fg-2">
             This release&apos;s notes are on GitHub.{" "}
-            {releaseUrl && (
-              <a href={releaseUrl} target="_blank" rel="noopener noreferrer" className="text-brand-text hover:underline">
-                Read them there
-              </a>
-            )}
+            <a href={releaseUrl} target="_blank" rel="noopener noreferrer" className="text-brand-text hover:underline">
+              Read them there
+            </a>
           </p>
         )}
       </div>

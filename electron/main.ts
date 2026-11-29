@@ -375,7 +375,7 @@ function startUpdatePreview(state: PreviewState) {
   const offered = {
     current,
     version: newer ? newest.version : `${current}-preview`,
-    notes: newer ? { date: newest.date, summary: newest.summary, changes: newest.changes } : undefined,
+    notes: newer ? { date: newest.date, summary: newest.summary, highlights: newest.highlights, changes: newest.changes } : undefined,
     // This repo's releases page, for the dialog's links.
     releaseUrl: "https://github.com/mikegoforth/workbench/releases",
     preview: true,
