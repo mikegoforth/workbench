@@ -125,7 +125,14 @@ describe("checkRequirements", () => {
     ]);
   });
 
-  it.each(["node", "docker", "git"])("is not ok without %s", async (cmd) => {
+  it("is still ok without Node, which only JavaScript projects need (macOS and Linux)", async () => {
+    outputs["node --version"] = null;
+    const result = await checkRequirements();
+    expect(result.ok).toBe(true);
+    expect(result.requirements.filter((r) => !r.ok).map((r) => [r.id, r.optional])).toEqual([["node", true]]);
+  });
+
+  it.each(["docker", "git"])("is not ok without %s", async (cmd) => {
     outputs[`${cmd} --version`] = null;
     const result = await checkRequirements();
     expect(result.ok).toBe(false);
@@ -139,6 +146,7 @@ describe("node requirement", () => {
       id: "node",
       name: "Node.js",
       need: "22.12 or later",
+      optional: true,
       help: [{ label: "Download Node.js", url: "https://nodejs.org/en/download" }],
       ok: true,
       found: "22.12.0",
@@ -146,12 +154,13 @@ describe("node requirement", () => {
     });
   });
 
-  it("refuses an older Node", async () => {
+  it("flags an older Node without blocking setup", async () => {
     outputs["node --version"] = "v20.19.5\n";
     expect(await requirement("node")).toMatchObject({
       ok: false,
+      optional: true,
       found: "20.19.5",
-      detail: "Version 20.19.5 is too old. Projects need 22.12 or later.",
+      detail: "Version 20.19.5 is older than 22.12, which current Next.js and Vite projects expect. A project that needs a newer one says so on its page.",
       hint: undefined,
     });
   });
@@ -167,8 +176,9 @@ describe("node requirement", () => {
     existing.add(NVM);
     expect(await requirement("node")).toMatchObject({
       ok: false,
+      optional: true,
       found: null,
-      detail: "Not found. It's needed to install dependencies and run dev servers.",
+      detail: "Not found. JavaScript projects need it to install dependencies and start; everything else works without it.",
       hint: expect.stringContaining("nvm install --lts"),
     });
   });
@@ -368,6 +378,21 @@ describe("on Windows", () => {
       ["vscode", true, null],
     ]);
     expect(execFile.mock.calls.some(([cmd]) => cmd === "code")).toBe(false);
+  });
+
+  it("still needs Node, which starts every project there", async () => {
+    existing.add(WINDOWS_VSCODE);
+    outputs["node --version"] = null;
+    const result = await checkRequirements();
+    expect(result.ok).toBe(false);
+    const node = result.requirements.find((r) => r.id === "node");
+    expect(node).toMatchObject({ ok: false, detail: "Not found. Workbench starts projects with it on Windows, and it installs their dependencies." });
+    expect(node).not.toHaveProperty("optional");
+  });
+
+  it("refuses an older Node", async () => {
+    outputs["node --version"] = "v20.19.5\n";
+    expect(await requirement("node")).toMatchObject({ ok: false, found: "20.19.5", detail: "Version 20.19.5 is too old. Projects need 22.12 or later." });
   });
 
   it("explains a missing VS Code, ignoring macOS and Linux locations", async () => {

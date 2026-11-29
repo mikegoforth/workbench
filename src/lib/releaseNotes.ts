@@ -47,6 +47,7 @@ export const RELEASES: Release[] = [
       { title: "Update notifications", text: "See what's new in each update, and install it with one click." },
       { title: "Menu bar access", text: "Open Workbench, Preferences, backups and updates from the menu bar." },
       { title: "Backup and restore", text: "Save your settings, notes and todos to a file, and restore them anytime." },
+      { title: "Node.js optional", text: "Workbench no longer needs Node.js on macOS and Linux, except for JavaScript projects." },
     ],
     changes: [
       {
@@ -60,6 +61,10 @@ export const RELEASES: Release[] = [
       {
         kind: "new",
         text: "Backup and restore: save your settings, notes and todos to a file, and restore them at any time. Workbench keeps a copy of your current data before restoring.",
+      },
+      {
+        kind: "changed",
+        text: "Node.js is now optional on macOS and Linux: Workbench opens without it, and only JavaScript projects need it. A project's page tells you when Node.js is missing or doesn't match the version the project requires.",
       },
       {
         kind: "changed",
