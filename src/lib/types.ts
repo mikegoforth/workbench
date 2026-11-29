@@ -612,8 +612,17 @@ export interface NotesData {
 export type PortOwner =
   /** A process workbench started for a project (its dev environment, an install, or a script), or one of its children. */
   | { kind: "run"; project: string; slot: "dev" | "script"; task: "dev" | "install" | "script"; script: string | null }
-  /** A Docker container publishing the port; `stackDir` is its compose folder relative to the project's. */
-  | { kind: "container"; project: string | null; container: string; image: string; stack: string | null; service: string | null; stackDir: string | null }
+  /** A Docker container publishing the port; `stackDir` is its compose folder relative to the project's; `health` its health check, if it has one. */
+  | {
+      kind: "container";
+      project: string | null;
+      container: string;
+      image: string;
+      stack: string | null;
+      service: string | null;
+      stackDir: string | null;
+      health: "healthy" | "unhealthy" | "starting" | null;
+    }
   /** Any other process; `project` when its working folder is in one (e.g. a dev server started in a terminal). */
   | { kind: "process"; project: string | null }
   /** workbench's own server. */

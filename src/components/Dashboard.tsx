@@ -814,7 +814,7 @@ export default function Dashboard() {
           {docker && (docker.state === "stopped" || docker.state === "error") && !dockerDismissed && !(route.view === "containers" && !route.project) && (
             <DockerNotice docker={docker} starting={dockerStarting} onStart={startDocker} onDismiss={() => setDockerDismissed(true)} />
           )}
-          <main key={route.project ?? route.view} className={`min-h-0 flex-1 overflow-y-auto ${!route.project && route.view === "dashboard" ? "dash-texture" : ""}`}>
+          <main key={route.project ?? route.view} className={`min-h-0 flex-1 overflow-y-auto ${!route.project && (route.view === "dashboard" || route.view === "ports") ? "dash-texture" : ""}`}>
             {content}
           </main>
         </div>

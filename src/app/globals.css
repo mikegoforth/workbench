@@ -407,6 +407,29 @@
   }
 }
 
+/* ---- Ports tree ---- */
+
+/*
+ * Branch colors: amber to a port reachable from your network, green to one a
+ * healthy container holds. The pairs were picked with the dataviz validator to
+ * stay apart for color-blind readers (the themes' own green and amber don't),
+ * within the lightness band, and at 3:1 or more against each theme's surface.
+ * The green leans teal for that reason.
+ */
+:root {
+  --exposed: var(--warn);
+  --healthy: #0b8a6f;
+}
+:root[data-theme="hc-light"] {
+  --exposed: #9a5800;
+}
+:root[data-theme="dark"],
+:root[data-theme="dimmed"],
+:root[data-theme="hc-dark"] {
+  --exposed: #c8922a;
+  --healthy: #26a88f;
+}
+
 /* ---- Dashboard backdrop ---- */
 
 /*
