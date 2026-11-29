@@ -7,6 +7,7 @@ import {
   useRef,
   type AnchorHTMLAttributes,
   type HTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -770,6 +771,77 @@ export function Menu({
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown>
+  );
+}
+
+// ---- Dialogs ----
+
+/**
+ * A modal dialog: dims the page, closes on Esc or a click outside it, and keeps
+ * Tab inside. Focus moves to the dialog itself unless the caller moves it in
+ * (to its close button, say); the caller puts it back on close.
+ */
+export function Dialog({
+  labelledBy,
+  describedBy,
+  onClose,
+  className = "",
+  children,
+}: {
+  /** Id of the dialog's title. */
+  labelledBy: string;
+  describedBy?: string;
+  onClose: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDivElement>(null);
+
+  // Runs before the caller's effects, so a caller that focuses something inside wins.
+  useEffect(() => {
+    if (!dialog.current?.contains(document.activeElement)) dialog.current?.focus();
+  }, []);
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+    if (e.key !== "Tab" || !dialog.current) return;
+    // Disabled buttons can't take focus, so they don't count as the first or last stop.
+    const focusable = dialog.current.querySelectorAll<HTMLElement>("button:not(:disabled), [href], [tabindex]:not([tabindex='-1'])");
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-3 pt-[8vh] sm:p-6 sm:pt-[10vh]"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        className={`flex max-h-[76vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg bg-surface shadow-pop outline-none motion-safe:animate-dialog-in ${className}`}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 

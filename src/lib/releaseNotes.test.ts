@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it, vi } from "vitest";
-import { compareVersions, formatReleaseDate, RELEASES, releasesUpTo } from "./releaseNotes";
+import { compareVersions, formatReleaseDate, RELEASES, releaseUrl, releasesUpTo } from "./releaseNotes";
 
 const packageVersion: string = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf-8")).version;
 
@@ -11,6 +11,27 @@ describe("RELEASES", () => {
     const current = RELEASES.find((r) => r.version === packageVersion);
     expect(current, `no release notes for ${packageVersion}`).toBeDefined();
     expect(current?.date, `set the release date for ${packageVersion}`).toBeDefined();
+  });
+
+  // What's new and the update dialog lead with them, so a release PR has to write them.
+  it("has highlights for the version in package.json", () => {
+    expect(RELEASES.find((r) => r.version === packageVersion)?.highlights?.length, `write highlights for ${packageVersion}`).toBeGreaterThan(0);
+  });
+
+  it.each(RELEASES.filter((r) => r.highlights))("keeps $version's highlights brief: a short name and one sentence", ({ highlights }) => {
+    expect(highlights!.length).toBeGreaterThan(0);
+    expect(highlights!.length).toBeLessThanOrEqual(5);
+    for (const { title, text } of highlights!) {
+      expect(title.length, title).toBeGreaterThan(0);
+      expect(title.length, title).toBeLessThanOrEqual(32);
+      expect(title, "no full stop in a name").not.toMatch(/\.$/);
+      expect(text.length, text).toBeLessThanOrEqual(90);
+      expect(text, "one sentence, ending in a full stop").toMatch(/^[^.]+(\.[^\s.][^.]*)*\.$/);
+    }
+  });
+
+  it("links each version to its GitHub release", () => {
+    expect(releaseUrl("1.0.0")).toBe("https://github.com/mikegoforth/workbench/releases/tag/v1.0.0");
   });
 
   it("dates every released version", () => {

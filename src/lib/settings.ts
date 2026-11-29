@@ -12,31 +12,32 @@ export function readSettings(): SettingsData {
     if (!fs.existsSync(settingsFile())) {
       return { hiddenProjects: [], parked: {} };
     }
-    const raw = JSON.parse(fs.readFileSync(settingsFile(), "utf-8"));
-    const parked: Record<string, string> = {};
-    if (raw?.parked && typeof raw.parked === "object") {
-      for (const [name, fingerprint] of Object.entries(raw.parked)) {
-        if (typeof fingerprint === "string") parked[name] = fingerprint;
-      }
-    }
-    // Only ids from fixed lists, never paths or commands: see preferences.ts.
-    const preferences = sanitizePreferences(raw?.preferences);
-    return {
-      hiddenProjects: Array.isArray(raw?.hiddenProjects)
-        ? raw.hiddenProjects.filter((n: unknown) => typeof n === "string")
-        : [],
-      parked,
-      ...(typeof raw?.projectsDir === "string" && path.isAbsolute(raw.projectsDir)
-        ? { projectsDir: raw.projectsDir }
-        : {}),
-      ...(extraProjectDirs(raw?.extraProjectDirs).length > 0 ? { extraProjectDirs: extraProjectDirs(raw?.extraProjectDirs) } : {}),
-      ...(recentProjects(raw?.recentProjects).length > 0 ? { recentProjects: recentProjects(raw?.recentProjects) } : {}),
-      ...(typeof raw?.setupCompletedAt === "string" ? { setupCompletedAt: raw.setupCompletedAt } : {}),
-      ...(Object.keys(preferences).length > 0 ? { preferences } : {}),
-    };
+    return sanitizeSettings(JSON.parse(fs.readFileSync(settingsFile(), "utf-8")));
   } catch {
     return { hiddenProjects: [], parked: {} };
   }
+}
+
+/** Settings as saved (in settings.json or a backup), keeping only well-formed values. */
+export function sanitizeSettings(input: unknown): SettingsData {
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const parked: Record<string, string> = {};
+  if (raw.parked && typeof raw.parked === "object") {
+    for (const [name, fingerprint] of Object.entries(raw.parked)) {
+      if (typeof fingerprint === "string") parked[name] = fingerprint;
+    }
+  }
+  // Only ids from fixed lists, never paths or commands: see preferences.ts.
+  const preferences = sanitizePreferences(raw.preferences);
+  return {
+    hiddenProjects: Array.isArray(raw.hiddenProjects) ? raw.hiddenProjects.filter((n: unknown) => typeof n === "string") : [],
+    parked,
+    ...(typeof raw.projectsDir === "string" && path.isAbsolute(raw.projectsDir) ? { projectsDir: raw.projectsDir } : {}),
+    ...(extraProjectDirs(raw.extraProjectDirs).length > 0 ? { extraProjectDirs: extraProjectDirs(raw.extraProjectDirs) } : {}),
+    ...(recentProjects(raw.recentProjects).length > 0 ? { recentProjects: recentProjects(raw.recentProjects) } : {}),
+    ...(typeof raw.setupCompletedAt === "string" ? { setupCompletedAt: raw.setupCompletedAt } : {}),
+    ...(Object.keys(preferences).length > 0 ? { preferences } : {}),
+  };
 }
 
 /** At most this many extra project folders. */
