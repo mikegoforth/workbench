@@ -3,9 +3,8 @@
 import type { ReactNode } from "react";
 import { plural, timeAgo } from "@/lib/format";
 import type { ProjectInfo } from "@/lib/types";
-import { devState, type DevControls } from "./DevEnvironment";
 import { useGitHistory } from "./HistoryPanel";
-import { Badge, Card, SyncValue, TextButton } from "./ui";
+import { Card, SyncValue, TextButton } from "./ui";
 
 /** One fact: a small grey label over its value, with an optional quieter second line. */
 function Fact({ label, sub, className = "", children }: { label: string; sub?: ReactNode; className?: string; children: ReactNode }) {
@@ -38,7 +37,7 @@ function GitFacts({
   onChanges: () => void;
   onHistory: () => void;
 }) {
-  // Shares Recent commits' fetch (same key), so the stash count costs nothing extra.
+  // Shares the History card's fetch (same key), so the stash count costs nothing extra.
   const { data } = useGitHistory(project.name, historyKey);
   const stashes = data?.stashes.length ?? 0;
   const modified = project.uncommittedChanges ?? 0;
@@ -65,7 +64,7 @@ function GitFacts({
     upstream = (
       <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <SyncValue ahead={ahead} behind={behind} />
-        <span className="text-fg-2">{ahead || behind ? [behind && `${behind} behind`, ahead && `${ahead} unpushed`].filter(Boolean).join(", ") : "In sync"}</span>
+        <span className="text-fg-2">{ahead || behind ? [behind && `${behind} to pull`, ahead && `${ahead} to push`].filter(Boolean).join(", ") : "In sync"}</span>
       </span>
     );
     upstreamSub = fetching ? "fetching now" : `fetched ${timeAgo(project.lastFetchedAt)}`;
@@ -93,7 +92,7 @@ function GitFacts({
       </Fact>
       {stashes > 0 && (
         <Fact label="Stashed">
-          <TextButton onClick={onHistory} className="text-[13.5px]!" title="See them in History, under Stashes">
+          <TextButton onClick={onHistory} className="text-[13.5px]!" title="See them on the Code tab, under History › Stashes">
             {plural(stashes, "stash")}
           </TextButton>
         </Fact>
@@ -116,12 +115,12 @@ function GitFacts({
 }
 
 /**
- * "Where you left off": the few facts that answer "what was I doing here?" in one
- * glance, at the top of a project's Details tab.
+ * "Where you left off": the few git facts that answer "what was I doing here?"
+ * in one glance, at the top of a git project's Details tab. The folder and the
+ * repo link are under the page title.
  */
 export default function ResumeSummary({
   project,
-  dev,
   historyKey,
   fetching,
   onFetch,
@@ -129,7 +128,6 @@ export default function ResumeSummary({
   onHistory,
 }: {
   project: ProjectInfo;
-  dev: DevControls;
   historyKey: string;
   fetching: boolean;
   /** Fetch the remote; omitted when there's nothing to fetch from. */
@@ -137,29 +135,12 @@ export default function ResumeSummary({
   onChanges: () => void;
   onHistory: () => void;
 }) {
-  const run = devState(dev);
   return (
     <Card aria-labelledby="resume-heading" className="px-5 pt-4 pb-5">
       <h2 id="resume-heading" className="text-[15px] leading-tight font-medium text-fg">
         Where you left off
       </h2>
-      {project.isGitRepo ? (
-        <GitFacts project={project} historyKey={historyKey} fetching={fetching} onFetch={onFetch} onChanges={onChanges} onHistory={onHistory} />
-      ) : (
-        <dl className={FACTS}>
-          <Fact label="Location" className="col-span-2 md:col-span-1">
-            <span className="font-mono text-[13px] break-all">{project.path}</span>
-          </Fact>
-          <Fact label="Dev environment" sub={dev.status?.url ?? undefined}>
-            <Badge tone={run.tone} dot pulse={run.tone === "ok" || run.busy}>
-              {run.label}
-            </Badge>
-          </Fact>
-          <Fact label="Git">
-            <span className="text-fg-2">Not a git repository</span>
-          </Fact>
-        </dl>
-      )}
+      <GitFacts project={project} historyKey={historyKey} fetching={fetching} onFetch={onFetch} onChanges={onChanges} onHistory={onHistory} />
     </Card>
   );
 }

@@ -15,7 +15,7 @@ import AttentionView from "./AttentionView";
 import DashboardView from "./DashboardView";
 import { DockerNotice } from "./Docker";
 import { Button, PageBody, TitleBar } from "./ui";
-import { DETAIL_TABS, VIEW_TITLE, VIEWS, type Actions, type Counts, type Ctx, type DetailTab, type Item, type View } from "./model";
+import { DETAIL_TARGETS, VIEW_TITLE, VIEWS, type Actions, type Counts, type Ctx, type DetailTarget, type Item, type View } from "./model";
 import ProjectDetail from "./ProjectDetail";
 import ProjectPicker from "./ProjectPicker";
 import Preferences from "./Preferences";
@@ -62,27 +62,35 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
 interface Route {
   view: View;
   project: string | null;
-  tab: DetailTab;
+  tab: DetailTarget;
 }
 
+const isView = (v: unknown): v is View => typeof v === "string" && VIEWS.includes(v as View);
+
+/**
+ * The route from the address bar. A project page has one address,
+ * ?p=<name>[&tab=…], whichever page it was opened from; that page (for Back and
+ * the sidebar's highlight) rides in the history entry's state instead. Older
+ * links with &view= still work.
+ */
 function readRoute(): Route {
   const q = new URLSearchParams(location.search);
-  const view = q.get("view") as View | null;
-  const tab = q.get("tab") as DetailTab | null;
+  const view = q.get("view");
+  const fromState = (history.state as { view?: unknown } | null)?.view;
+  const tab = q.get("tab") as DetailTarget | null;
   return {
-    view: view && VIEWS.includes(view) ? view : "dashboard",
+    view: isView(view) ? view : q.get("p") && isView(fromState) ? fromState : "dashboard",
     project: q.get("p"),
-    tab: tab && DETAIL_TABS.includes(tab) ? tab : "details",
+    tab: tab && DETAIL_TARGETS.includes(tab) ? tab : "details",
   };
 }
 
 function routeUrl(r: Route): string {
   const q = new URLSearchParams();
-  if (r.view !== "dashboard") q.set("view", r.view);
   if (r.project) {
     q.set("p", r.project);
     if (r.tab !== "details") q.set("tab", r.tab);
-  }
+  } else if (r.view !== "dashboard") q.set("view", r.view);
   const s = q.toString();
   return s ? `?${s}` : location.pathname;
 }
@@ -129,8 +137,11 @@ export default function Dashboard() {
   // First scan and the overview; the URL's route applies once the list is known.
   useEffect(() => {
     let cancelled = false;
-    // Show where the URL points while the first scan runs (it's checked once the list is known).
-    setRoute(readRoute());
+    // Show where the URL points while the first scan runs (it's checked once the list is known),
+    // and give a project page its one address (an older link had &view= in it).
+    const first = readRoute();
+    setRoute(first);
+    history.replaceState({ view: first.view }, "", routeUrl(first));
     getJSON<ProjectInfo[]>("/api/projects")
       .then((data) => {
         if (cancelled) return;
@@ -335,8 +346,9 @@ export default function Dashboard() {
     const next: Route = { ...route, ...patch };
     if (patch.project !== undefined && patch.project !== route.project && patch.tab === undefined) next.tab = "details";
     const url = routeUrl(next);
-    if (replace) history.replaceState(null, "", url);
-    else history.pushState(null, "", url);
+    // The page it came from rides in the history entry (not the address), for Back and the sidebar.
+    if (replace) history.replaceState({ view: next.view }, "", url);
+    else history.pushState({ view: next.view }, "", url);
     setRoute(next);
   };
 
@@ -682,8 +694,6 @@ export default function Dashboard() {
         key={name}
         project={openItem.project}
         state={openItem.state}
-        entry={overview?.entries[name]}
-        overviewLoaded={!!overview}
         tab={route.tab}
         onTab={(tab) => navigate({ tab }, { replace: true })}
         onBack={back}

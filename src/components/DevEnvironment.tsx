@@ -6,7 +6,7 @@ import { timeAgo } from "@/lib/format";
 import type { Tone } from "@/lib/status";
 import type { ComposeStack, DevStatus, SetupCheck } from "@/lib/types";
 import { DockerNotice, StackList, type StackActionKind } from "./Docker";
-import { Badge, Button, Panel, PropertyList } from "./ui";
+import { Button, Panel, PropertyList } from "./ui";
 import LogPanel from "./LogPanel";
 
 const POLL_MS = 2500;
@@ -205,24 +205,16 @@ export function RunPanel({
   className?: string;
 }) {
   const { status, loadError, actionError, showLog, setShowLog } = dev;
-  const state = devState(dev);
-  // Start lives in the title bar; say here, too, what might stop it.
-  const warning = status && status.steps.length > 0 && !status.running ? setupWarningText(setupWarnings(dev), "Start") : null;
+  // Setup problems that might stop Start are in Alerts, right above this card, with their fixes.
 
+  // Status and the dev server's address are in the title bar; this says what Start does and since when.
+  // With only compose stacks, their own Start buttons below say it.
   const rows: { label: string; value: ReactNode }[] = [];
   if (status) {
-    rows.push({
-      label: "Status",
-      value: (
-        <Badge tone={state.tone} dot pulse={state.tone === "ok" || state.busy}>
-          {state.label}
-        </Badge>
-      ),
-    });
-    rows.push({
-      label: "Start runs",
-      value:
-        status.steps.length > 0 ? (
+    if (status.steps.length > 0) {
+      rows.push({
+        label: "Start runs",
+        value: (
           <span className="flex flex-wrap items-center gap-1.5">
             {status.steps.map((step, i) => (
               <span key={step} className="inline-flex items-center gap-1.5">
@@ -231,24 +223,16 @@ export function RunPanel({
               </span>
             ))}
           </span>
-        ) : status.stacks.length > 0 ? (
-          <span className="text-fg-3">
-            Nothing at the project root. Start the compose stacks below one at a time; Stop stops them all.
-          </span>
-        ) : (
+        ),
+      });
+    } else if (status.stacks.length === 0) {
+      rows.push({
+        label: "Start runs",
+        value: (
           <span className="text-fg-3">
             Nothing to run: no compose file, and no <code className="font-mono text-[12px]">dev</code> or{" "}
             <code className="font-mono text-[12px]">start</code> script.
           </span>
-        ),
-    });
-    if (status.url) {
-      rows.push({
-        label: "URL",
-        value: (
-          <a href={status.url} target="_blank" rel="noopener noreferrer" className="font-mono text-brand-text hover:underline">
-            {status.url}
-          </a>
         ),
       });
     }
@@ -263,13 +247,7 @@ export function RunPanel({
         <p className="px-5 py-3.5 text-[13px] text-fg-3">{loadError ?? "Checking what's running…"}</p>
       ) : (
         <>
-          <PropertyList rows={rows} />
-          {warning && (
-            <p className="flex items-start gap-2 border-t border-line px-5 py-3 text-[13px] text-fg-2">
-              <TriangleAlert aria-hidden size={15} strokeWidth={2.25} className="mt-0.5 shrink-0 text-warn" />
-              <span className="min-w-0">{warning}. See Needs attention for the fix.</span>
-            </p>
-          )}
+          {rows.length > 0 && <PropertyList rows={rows} />}
           {status.dockerError && onStartDocker && (
             <div className="border-t border-line px-5 py-3.5">
               <DockerNotice docker={status.docker} starting={dockerStarting} onStart={onStartDocker} inline />

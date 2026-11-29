@@ -6,10 +6,31 @@ import type { DockerDaemon, Overview, ProjectInfo } from "@/lib/types";
 export type View = "dashboard" | "projects" | "containers" | "ports" | "attention" | "ci" | "pulls" | "activity" | "todos" | "hidden" | "preferences" | "folder" | "setup";
 
 /** Tabs on a project's page. */
-export type DetailTab = "details" | "changes" | "dev" | "logs" | "history" | "github" | "readme";
+export type DetailTab = "details" | "code" | "readme";
+
+/**
+ * Where a link can open a project: a tab, or a section inside one. The sections
+ * carry the old tabs' names (GitHub, Dev environment, Changes, History, Logs),
+ * so buttons that say "Logs" and older links land on that part of the page.
+ * Logs open the logs drawer.
+ */
+export type DetailTarget = DetailTab | "alerts" | "github" | "dev" | "changes" | "history" | "logs";
 
 export const VIEWS: View[] = ["dashboard", "projects", "containers", "ports", "attention", "ci", "pulls", "activity", "todos", "hidden", "preferences", "folder", "setup"];
-export const DETAIL_TABS: DetailTab[] = ["details", "changes", "dev", "logs", "history", "github", "readme"];
+export const DETAIL_TARGETS: DetailTarget[] = ["details", "code", "readme", "alerts", "github", "dev", "changes", "history", "logs"];
+
+/** The tab each target is on. */
+export const TAB_OF: Record<DetailTarget, DetailTab> = {
+  details: "details",
+  code: "code",
+  alerts: "details",
+  github: "details",
+  dev: "details",
+  changes: "code",
+  history: "code",
+  logs: "details",
+  readme: "readme",
+};
 
 export const VIEW_TITLE: Record<View, string> = {
   dashboard: "Dashboard",
@@ -37,7 +58,7 @@ export interface Item {
 export interface Actions {
   open: (name: string) => void;
   /** Open a project at one of its tabs. */
-  openTab: (name: string, tab: DetailTab) => void;
+  openTab: (name: string, tab: DetailTarget) => void;
   go: (view: View) => void;
   /** Open the CI page at a project's rows. */
   showCi: (name: string) => void;

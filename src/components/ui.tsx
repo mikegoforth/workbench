@@ -300,7 +300,8 @@ export function ChecksBadge({ state }: { state: CheckState | null }) {
 
 /**
  * The console title bar: optional back arrow, the page title and its status on
- * the left; the page's actions at the far right (under the title when it wraps,
+ * the left, with an optional quiet line under them (a project's folder and
+ * repo); the page's actions at the far right (under the title when it wraps,
  * on phones).
  */
 export function TitleBar({
@@ -308,20 +309,27 @@ export function TitleBar({
   onBack,
   backLabel = "Back",
   status,
+  subtitle,
   actions,
 }: {
   title: ReactNode;
   onBack?: () => void;
   backLabel?: string;
   status?: ReactNode;
+  subtitle?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
     <div className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-surface/95 px-5 py-3.5 backdrop-blur-sm sm:px-8">
       <div className="flex min-w-0 items-center gap-2">
         {onBack && <Button variant="plain" icon={ArrowLeft} onClick={onBack} aria-label={backLabel} title={`${backLabel} (Esc)`} />}
-        <h1 className="min-w-0 text-[22px] leading-tight font-normal wrap-break-word text-fg">{title}</h1>
-        {status}
+        <div className="min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <h1 className="min-w-0 text-[22px] leading-tight font-normal wrap-break-word text-fg">{title}</h1>
+            {status}
+          </div>
+          {subtitle && <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-fg-3">{subtitle}</div>}
+        </div>
       </div>
       {actions && <div className="-ml-2 flex flex-wrap items-center gap-0.5 sm:-mr-2 sm:ml-auto sm:justify-end">{actions}</div>}
     </div>
@@ -484,6 +492,7 @@ export function Tabs<T extends string>({
   onChange,
   label,
   shortcuts = false,
+  className = "block",
   children,
 }: {
   tabs: TabItem<T>[];
@@ -492,6 +501,8 @@ export function Tabs<T extends string>({
   label: string;
   /** Bind [ and ] to the previous/next tab. Use on one tab set per page. */
   shortcuts?: boolean;
+  /** The root's layout; a plain block unless the page needs more. */
+  className?: string;
   children: ReactNode;
 }) {
   const current = Math.max(0, tabs.findIndex((t) => t.id === value));
@@ -507,7 +518,7 @@ export function Tabs<T extends string>({
   return (
     <TabSet value={{ tabs, value, label }}>
       {/* block: the root only provides the tab set; the page lays itself out. */}
-      <HeroTabs variant="secondary" selectedKey={value} onSelectionChange={(key) => onChange(String(key) as T)} className="block">
+      <HeroTabs variant="secondary" selectedKey={value} onSelectionChange={(key) => onChange(String(key) as T)} className={className}>
         {children}
       </HeroTabs>
     </TabSet>

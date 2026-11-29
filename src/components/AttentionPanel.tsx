@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Check, CircleCheck, CircleX, ExternalLink, Info, LoaderCircle, ScrollText, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleX, ExternalLink, Info, LoaderCircle, ScrollText, TriangleAlert } from "lucide-react";
 import type { StripState } from "@/lib/attention";
 import { plural } from "@/lib/format";
 import { openInEditor } from "@/lib/openInEditor";
@@ -37,9 +37,10 @@ function Row({
 }
 
 /**
- * Needs attention: no-go and hold reasons plus failing setup checks, each with its fix.
+ * Alerts (a project's, on its page): no-go and hold reasons plus failing setup checks, each with its fix.
  * Uncommitted work is shown too, as a quiet info row: it never counts as needing you
- * (see stripState), but it isn't "all clear" either.
+ * (see stripState), but it isn't "all clear" either. With nothing to fix it isn't
+ * shown at all: the project's summary already says what's uncommitted.
  */
 export default function AttentionPanel({
   project,
@@ -69,7 +70,6 @@ export default function AttentionPanel({
   const reasons = state.reasons.filter((r) => r.severity !== "note");
   const checks = dev.status?.checks ?? [];
   const problems = checks.filter((c) => c.level !== "ok");
-  const passing = checks.filter((c) => c.level === "ok");
   const count = reasons.length + problems.filter((c) => c.level === "warn").length;
   const worst = reasons.some((r) => r.severity === "nogo") ? "bad" : count ? "warn" : undefined;
   const modified = project.uncommittedChanges ?? 0;
@@ -77,6 +77,8 @@ export default function AttentionPanel({
   const uncommitted = modified + untracked;
   const blocking = reasons.length > 0 || problems.some((c) => c.level === "warn");
   const hasRows = reasons.length > 0 || problems.length > 0 || uncommitted > 0;
+
+  if (reasons.length === 0 && problems.length === 0) return null;
 
   const fixFor = (check: SetupCheck) => {
     const action = check.action;
@@ -104,7 +106,7 @@ export default function AttentionPanel({
   return (
     <Panel
       id="attention-heading"
-      title="Needs attention"
+      title="Alerts"
       count={count || undefined}
       countTone={worst}
       className={className}
@@ -185,16 +187,6 @@ export default function AttentionPanel({
             .map((c) => (
               <Row key={c.id} severity="info" title={c.title} detail={c.detail} action={fixFor(c)} />
             ))}
-        </ul>
-      )}
-      {passing.length > 0 && (
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-5 py-3 text-[12px] text-fg-3">
-          {passing.map((c) => (
-            <li key={c.id} className="inline-flex items-center gap-1">
-              <Check aria-hidden size={12} strokeWidth={2.5} className="text-ok" />
-              {c.title}
-            </li>
-          ))}
         </ul>
       )}
     </Panel>

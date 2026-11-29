@@ -6,7 +6,7 @@ import { findReadme, resolveFileIn } from "@/lib/files";
 
 const MAX_BYTES = 256 * 1024;
 
-// GET /api/readme?project=<name> — { file, content, truncated } or 404.
+// GET /api/readme?project=<name> — { file, content, truncated }, or null when it has none (a normal answer: the Details tab asks for every project).
 export async function GET(request: NextRequest) {
   const rejected = rejectNonLocal(request, { write: false });
   if (rejected) return rejected;
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   // Same containment as /api/file: a cloned repo could ship
   // README.md -> ~/.ssh/id_ed25519, or a folder named README.
   const full = file ? resolveFileIn(dir, file) : null;
-  if (!file || !full) return NextResponse.json({ error: "No README" }, { status: 404 });
+  if (!file || !full) return NextResponse.json(null);
 
   const buf = fs.readFileSync(full);
   return NextResponse.json({
