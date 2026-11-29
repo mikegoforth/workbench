@@ -768,8 +768,66 @@ async function restore() {
 
 // ---- Menu-bar icon (macOS menu bar; the notification area on Windows and Linux) ----
 
-const TRAY_ACTIONS: Record<TrayAction, () => void> = {
+// What the menu shows besides updates (trayMenu.ts): the page's Alerts count, the projects
+// running (checked with the server every 20 seconds, so it's right with the window closed),
+// and Open at Login, which only an installed macOS or Windows app can set.
+let alertCount = 0;
+let runningProjects: string[] = [];
+const loginItemsWork = () => app.isPackaged && (process.platform === "darwin" || process.platform === "win32");
+
+/** The server's API, as the window calls it (with this launch's token). */
+async function serverApi<T>(pathname: string, body?: unknown): Promise<T> {
+  if (!origin) throw new Error("Workbench's server isn't running");
+  const res = await fetch(new URL(pathname, origin), {
+    method: body === undefined ? "GET" : "POST",
+    headers: { [TOKEN_HEADER]: apiToken, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = (await res.json().catch(() => null)) as { error?: string } | null;
+  if (!res.ok) throw new Error(json?.error ?? `The server answered ${res.status}`);
+  return json as T;
+}
+
+async function refreshRunning() {
+  try {
+    const { running } = await serverApi<{ running: string[] }>("/api/dev/running");
+    const next = Array.isArray(running) ? running.filter((n): n is string => typeof n === "string").sort((a, b) => a.localeCompare(b)) : [];
+    if (next.join("\n") !== runningProjects.join("\n")) {
+      runningProjects = next;
+      refreshTray();
+    }
+  } catch (error) {
+    log(`[tray] couldn't list running projects: ${(error as Error).message}`);
+  }
+}
+
+async function stopProject(project: string) {
+  try {
+    await serverApi("/api/dev", { projectName: project, action: "stop" });
+  } catch (error) {
+    focusApp();
+    dialog.showMessageBox({ type: "warning", message: `Couldn't stop ${project}`, detail: (error as Error).message });
+  }
+  void refreshRunning();
+}
+
+/** Opens a project's page: in the window if it's up, else in a new one that opens there. */
+function openProject(project: string) {
+  const route = `/?p=${encodeURIComponent(project)}`;
+  if (win && !win.webContents.isLoading()) win.webContents.send("app:open-project", project);
+  else if (win && origin) win.loadURL(new URL(route, origin).href);
+  showWindow(route);
+}
+
+const TRAY_ACTIONS: Record<TrayAction, (item: { project?: string }) => void> = {
   open: () => showWindow(),
+  alerts: () => openPage("attention"),
+  "open-project": ({ project }) => project && openProject(project),
+  "stop-project": ({ project }) => project && void stopProject(project),
+  login: () => {
+    app.setLoginItemSettings({ openAtLogin: !app.getLoginItemSettings().openAtLogin });
+    refreshTray();
+  },
   preferences: () => openPage("preferences"),
   backup: () => void backUp(),
   restore: () => void restore(),
@@ -809,7 +867,13 @@ function trayIcon(update: boolean): NativeImage {
 function menuItem(item: TrayItem): MenuItemConstructorOptions {
   if ("separator" in item) return { type: "separator" };
   const run = item.action && TRAY_ACTIONS[item.action];
-  return { label: item.label, enabled: item.enabled ?? true, click: run ? () => run() : undefined };
+  return {
+    label: item.label,
+    enabled: item.enabled ?? true,
+    ...(item.checked === undefined ? {} : { type: "checkbox" as const, checked: item.checked }),
+    ...(item.submenu ? { submenu: item.submenu.map(menuItem) } : {}),
+    click: run ? () => run(item) : undefined,
+  };
 }
 
 function setupTray() {
@@ -828,10 +892,21 @@ function setupTray() {
 /** The icon, tooltip and menu for the current update status. */
 function refreshTray() {
   if (!tray) return;
+  const openAtLogin = loginItemsWork() ? app.getLoginItemSettings().openAtLogin : null;
   tray.setImage(trayIcon(trayShowsUpdate(status)));
-  tray.setToolTip(trayTooltip(status));
-  tray.setContextMenu(Menu.buildFromTemplate(trayMenu(status).map(menuItem)));
+  tray.setToolTip(trayTooltip(status, alertCount));
+  tray.setContextMenu(Menu.buildFromTemplate(trayMenu(status, { alerts: alertCount, running: runningProjects, openAtLogin }).map(menuItem)));
 }
+
+// The Alerts count, from the page (the sidebar's badge): on the Dock icon (macOS; the launcher
+// on some Linux desktops) and in the menu-bar menu.
+ipcMain.on("window:alert-count", (event, count: unknown) => {
+  if (!win || event.sender !== win.webContents || typeof count !== "number" || !Number.isInteger(count) || count < 0) return;
+  if (count === alertCount) return;
+  alertCount = Math.min(count, 9999);
+  app.setBadgeCount(alertCount);
+  refreshTray();
+});
 
 // ---- Menu ----
 
@@ -943,6 +1018,8 @@ if (!app.requestSingleInstanceLock()) {
     secureSession(origin);
     createWindow();
     setupTray();
+    void refreshRunning();
+    setInterval(() => void refreshRunning(), 20_000);
     setupUpdates();
   });
 

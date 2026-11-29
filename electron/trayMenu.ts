@@ -2,19 +2,66 @@ import type { UpdateStatus } from "./updateTypes";
 
 /**
  * The menu behind Workbench's icon in the macOS menu bar (the notification
- * area on Windows and Linux): open the app, Preferences, backups, and
- * updates. main.ts turns it into an Electron menu and runs the actions.
+ * area on Windows and Linux): open the app, its Alerts, the projects that are
+ * running (to open or stop), Preferences, backups, updates and Open at Login.
+ * main.ts turns it into an Electron menu and runs the actions.
  */
 
-export type TrayAction = "open" | "preferences" | "backup" | "restore" | "check" | "install" | "download" | "quit";
+export type TrayAction =
+  | "open"
+  | "alerts"
+  | "open-project"
+  | "stop-project"
+  | "preferences"
+  | "backup"
+  | "restore"
+  | "check"
+  | "install"
+  | "download"
+  | "login"
+  | "quit";
 
-export type TrayItem = { label: string; action?: TrayAction; enabled?: boolean } | { separator: true };
+export type TrayItem =
+  | {
+      label: string;
+      action?: TrayAction;
+      /** For open-project and stop-project. */
+      project?: string;
+      enabled?: boolean;
+      /** A checkbox item (Open at Login). */
+      checked?: boolean;
+      submenu?: TrayItem[];
+    }
+  | { separator: true };
+
+/** What the menu shows besides updates: the Alerts count, running projects, and Open at Login (null where the OS or build can't). */
+export interface TrayState {
+  alerts: number;
+  running: string[];
+  openAtLogin: boolean | null;
+}
 
 const separator = { separator: true } as const;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function trayMenu(status: UpdateStatus): TrayItem[] {
+export function trayMenu(status: UpdateStatus, state: TrayState = { alerts: 0, running: [], openAtLogin: null }): TrayItem[] {
+  const running: TrayItem[] = state.running.length
+    ? [
+        separator,
+        { label: `Running (${state.running.length})`, enabled: false },
+        ...state.running.map((project): TrayItem => ({
+          label: project,
+          submenu: [
+            { label: "Open", action: "open-project", project },
+            { label: "Stop", action: "stop-project", project },
+          ],
+        })),
+      ]
+    : [];
   return [
     { label: "Open Workbench", action: "open" },
+    ...(state.alerts > 0 ? [{ label: `${plural(state.alerts, "Alert")}…`, action: "alerts" as const }] : []),
+    ...running,
     separator,
     { label: "Preferences…", action: "preferences" },
     { label: "Back Up Settings and Todos…", action: "backup" },
@@ -22,6 +69,7 @@ export function trayMenu(status: UpdateStatus): TrayItem[] {
     separator,
     updateItem(status),
     separator,
+    ...(state.openAtLogin === null ? [] : [{ label: "Open at Login", action: "login" as const, checked: state.openAtLogin }]),
     { label: "Quit Workbench", action: "quit" },
   ];
 }
@@ -44,10 +92,10 @@ export function trayShowsUpdate(status: UpdateStatus): boolean {
   return status.state === "ready" || status.state === "manual";
 }
 
-export function trayTooltip(status: UpdateStatus): string {
+export function trayTooltip(status: UpdateStatus, alerts = 0): string {
   switch (status.state) {
     case "idle":
-      return "Workbench";
+      return alerts > 0 ? `Workbench: ${plural(alerts, "alert")}` : "Workbench";
     case "downloading":
       return `Workbench: downloading ${status.version}`;
     case "ready":

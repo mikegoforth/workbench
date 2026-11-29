@@ -36,6 +36,14 @@ const api: WorkbenchDesktop = {
   },
   showContextMenu: (items, at) => ipcRenderer.invoke("window:context-menu", items, at),
   pathForFile: (file) => webUtils.getPathForFile(file),
+  setAlertCount: (count) => ipcRenderer.send("window:alert-count", count),
+  onOpenProject: (listener) => {
+    const handler = (_event: IpcRendererEvent, project: string) => listener(project);
+    ipcRenderer.on("app:open-project", handler);
+    return () => {
+      ipcRenderer.removeListener("app:open-project", handler);
+    };
+  },
 };
 
 // Full screen hides the macOS window buttons, so the top bar gives their space back.

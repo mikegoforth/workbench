@@ -413,6 +413,9 @@ export default function Dashboard() {
     else if (command === "rescan") rescan();
   });
   useEffect(() => window.workbench?.onCommand?.((command) => runCommand(command)), []);
+  // The menu-bar menu opens a running project here.
+  const openFromMenu = useEffectEvent((project: string) => open(project));
+  useEffect(() => window.workbench?.onOpenProject?.((project) => openFromMenu(project)), []);
 
   // Desktop app: drop a folder on the window to add it as a projects folder (the same check
   // as Preferences' Add folder), then Preferences shows it in the list.
@@ -683,6 +686,11 @@ export default function Dashboard() {
   const initialLoad = (loading && projects.length === 0) || !requirements || setupCompletedAt === undefined;
   // Until the first scan finishes, counts would read 0: show them as unknown instead.
   const firstScan = loading && !scannedAt;
+  // The Dock icon and the menu-bar menu show the Alerts count, like the sidebar's badge.
+  const alertCount = derived.counts.attention;
+  useEffect(() => {
+    if (!firstScan && typeof alertCount === "number") window.workbench?.setAlertCount?.(alertCount);
+  }, [alertCount, firstScan]);
 
   const onSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "updated" || key === "changes" ? "desc" : "asc" }));

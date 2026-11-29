@@ -79,4 +79,8 @@ export interface WorkbenchDesktop {
   showContextMenu?(items: ContextMenuItem[], at?: { x: number; y: number }): Promise<string | null>;
   /** The folder or file a dropped item is, on disk (Electron hides it from the page otherwise). */
   pathForFile?(file: File): string;
+  /** The Alerts count (the sidebar's badge), for the Dock icon and the menu-bar menu. */
+  setAlertCount?(count: number): void;
+  /** The menu-bar menu opening a running project's page. */
+  onOpenProject?(listener: (project: string) => void): () => void;
 }
