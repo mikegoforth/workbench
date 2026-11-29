@@ -29,6 +29,8 @@
 | `Esc` | Go back |
 | `O` / `T` / `S` / `G` | On a project page: open in your editor / terminal (VS Code and Terminal unless changed in Preferences), Start, open on GitHub |
 
+**Right-click** a project on the Projects page, a port on Ports, or a container for a menu of what you can do with it, with the same icons as the ⋮ menus. A project's menu has Open, Open in your editor, terminal or Finder (File Explorer on Windows, your file manager on Linux), the ⋮ menu's actions and Copy Path. A port's has Open in Browser, Copy Address, Copy Port and its project. A container's copies its name, ID or image. In a browser, Shift-right-click shows the browser's own menu, and so does right-clicking selected text.
+
 ## Preferences
 
 **Preferences** (in the account menu) sets:
@@ -44,7 +46,7 @@ The editor, terminal and rescan interval are saved in `settings.json` as names f
 
 ## The desktop app
 
-**Menu-bar icon.** Workbench puts an icon in the macOS menu bar (the notification area on Windows and Linux). Its menu has **Open Workbench**, **Preferences…**, **Back Up Settings and Todos…**, **Restore from Backup…**, the update step (**Check for Updates…**, **Restart to Update**, or **Download** for a build that can't install updates itself) and **Quit Workbench**. The icon changes to an up arrow when an update is waiting. On Windows, clicking it opens Workbench and right-clicking opens the menu. Preferences and the backup items are also in the **Workbench** menu (**File** on Windows and Linux), in case the icon is hidden, say behind a MacBook's notch.
+**Menu-bar icon.** Workbench puts an icon in the macOS menu bar (the notification area on Windows and Linux). Its menu has **Open Workbench**; the number of alerts, when there are any, which opens Alerts; what's running, with **Open** and **Stop** for each project; **Preferences…**, **Back Up Settings and Todos…**, **Restore from Backup…**, the update step (**Check for Updates…**, **Restart to Update**, or **Download** for a build that can't install updates itself), **Open at Login** (macOS and Windows) and **Quit Workbench**. The Dock icon (macOS) shows the alerts count too. The icon changes to an up arrow when an update is waiting. On Windows, clicking it opens Workbench and right-clicking opens the menu. Preferences and the backup items are also in the **Workbench** menu (**File** on Windows and Linux), in case the icon is hidden, say behind a MacBook's notch.
 
 **Updates.** When a new version is ready to install (or, for a build that can't install updates, when it's out), a dialog shows what's new in it, with **Restart to update** or **Download**. It opens once per version. **Later** puts it away; **Update ready** in the bar at the bottom of the window brings it back, and shows the download's progress while it runs. An update that's downloaded installs when you quit if you don't restart first.
 

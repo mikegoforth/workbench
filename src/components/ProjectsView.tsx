@@ -3,20 +3,23 @@
 import { useState, type MouseEvent } from "react";
 import {
   ArrowDown,
+  ArrowRight,
   CirclePause,
   CirclePlay,
   CodeXml,
+  Copy,
   EllipsisVertical,
   ExternalLink,
   Eye,
   EyeOff,
   FolderGit2,
+  FolderOpen,
   RefreshCw,
   SquareTerminal,
   StickyNote,
 } from "lucide-react";
 import { ageShort } from "@/lib/format";
-import { openInEditor, openInTerminal } from "@/lib/openInEditor";
+import { openFolder, openInEditor, openInTerminal } from "@/lib/openInEditor";
 import { repoHostLabel } from "@/lib/repoUrl";
 import { changedCount } from "@/lib/status";
 import {
@@ -39,18 +42,25 @@ import {
   TitleBar,
   TR,
   type MenuItem,
+  type MenuLine,
 } from "./ui";
 import type { Ctx, Item } from "./model";
 import { CHIPS, inList, matchesQuery, type ChipId, type Sort, type SortKey } from "./projectQuery";
-import { useAppLabels } from "./usePreferences";
-import { openContextMenu, revealLabel, type ContextLine } from "./contextMenu";
+import { useAppLabels, type AppLabels } from "./usePreferences";
+import { copyText, openContextMenu } from "./contextMenu";
 
 /** Row actions shared by every table that lists projects. */
-export function projectMenuItems(item: Item, ctx: Ctx, onError: (msg: string) => void, terminal = "Terminal"): MenuItem[] {
+export function projectMenuItems(
+  item: Item,
+  ctx: Ctx,
+  onError: (msg: string) => void,
+  { terminal, files }: Pick<AppLabels, "terminal" | "files"> = { terminal: "Terminal", files: "Finder" }
+): MenuItem[] {
   const { project: p, state } = item;
   const a = ctx.actions;
   const items: MenuItem[] = [
     { label: `Open in ${terminal}`, icon: SquareTerminal, onSelect: () => openInTerminal(p.name, terminal).catch((e: Error) => onError(e.message)) },
+    { label: `Open in ${files}`, icon: FolderOpen, onSelect: () => openFolder(p.name, files).catch((e: Error) => onError(e.message)) },
   ];
   if (p.repoUrl) items.push({ label: `View on ${repoHostLabel(p.repoUrl)}`, icon: ExternalLink, href: p.repoUrl });
   if ((p.aheadBehind?.behind ?? 0) > 0) {
@@ -71,16 +81,16 @@ export function projectMenuItems(item: Item, ctx: Ctx, onError: (msg: string) =>
   return items;
 }
 
-/** A project's right-click menu (desktop app): open it, the ⋮ menu's actions, and reveal or copy its folder. */
-export function projectContextLines(item: Item, ctx: Ctx, onError: (msg: string) => void, apps: { editor: string; terminal: string }): ContextLine[] {
+/** A project's right-click menu: open it, the ⋮ menu's actions, and copy its folder's path. */
+export function projectContextLines(item: Item, ctx: Ctx, onError: (msg: string) => void, apps: AppLabels): MenuLine[] {
   const p = item.project;
   return [
-    { label: "Open", onSelect: () => ctx.actions.open(p.name) },
-    { label: `Open in ${apps.editor}`, onSelect: () => openInEditor(p.name, undefined, apps.editor).catch((e: Error) => onError(e.message)) },
-    ...projectMenuItems(item, ctx, onError, apps.terminal),
+    { label: "Open", icon: ArrowRight, onSelect: () => ctx.actions.open(p.name) },
+    { label: `Open in ${apps.editor}`, icon: CodeXml, onSelect: () => openInEditor(p.name, undefined, apps.editor).catch((e: Error) => onError(e.message)) },
     null,
-    { label: revealLabel(), reveal: p.path },
-    { label: "Copy Path", copy: p.path },
+    ...projectMenuItems(item, ctx, onError, apps),
+    null,
+    { label: "Copy Path", icon: Copy, onSelect: () => copyText(p.path) },
   ];
 }
 
@@ -238,7 +248,7 @@ export default function ProjectsView({
                       key={p.name}
                       data-row={p.name}
                       onClick={rowOpener(() => a.open(p.name))}
-                      onContextMenu={(e) => openContextMenu(e, projectContextLines(item, ctx, setError, apps))}
+                      onContextMenu={(e) => openContextMenu(e, `Actions for ${p.name}`, projectContextLines(item, ctx, setError, apps))}
                       className={`${TR} ${isSelected ? "bg-brand-soft hover:bg-brand-soft" : ""} ${focused ? "outline-2 -outline-offset-2 outline-brand" : ""}`}
                     >
                       <td className={`${TD} pr-0 pl-4`}>
@@ -298,7 +308,7 @@ export default function ProjectsView({
                           >
                             {apps.editor}
                           </Button>
-                          <Menu label={`Actions for ${p.name}`} icon={EllipsisVertical} items={projectMenuItems(item, ctx, setError, apps.terminal)} />
+                          <Menu label={`Actions for ${p.name}`} icon={EllipsisVertical} items={projectMenuItems(item, ctx, setError, apps)} />
                         </span>
                         {ctx.errors[p.name] && (
                           <span role="alert" className="mt-1 block text-[12px] font-medium whitespace-normal text-bad">

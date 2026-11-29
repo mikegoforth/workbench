@@ -34,7 +34,6 @@ const api: WorkbenchDesktop = {
       ipcRenderer.removeListener("app:command", handler);
     };
   },
-  showContextMenu: (items, at) => ipcRenderer.invoke("window:context-menu", items, at),
   pathForFile: (file) => webUtils.getPathForFile(file),
   setAlertCount: (count) => ipcRenderer.send("window:alert-count", count),
   onOpenProject: (listener) => {

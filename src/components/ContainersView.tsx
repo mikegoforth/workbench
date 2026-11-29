@@ -1,14 +1,14 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Container, Copy, FolderGit2, LoaderCircle, PackageOpen, Play, RefreshCw, RotateCw, ScrollText, Square, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Container, Copy, FolderGit2, Hash, Layers, LoaderCircle, PackageOpen, Play, RefreshCw, RotateCw, ScrollText, Square, Trash2 } from "lucide-react";
 import { ageShort, formatBytes, plural, timeAgo } from "@/lib/format";
 import type { Tone } from "@/lib/status";
 import type { ContainerGroup, ContainerRow, ContainersList, ContainersUsage, ContainerStackGroup } from "@/lib/types";
 import { DockerNotice, serviceState } from "./Docker";
 import { Badge, Button, Card, Chip, EmptyState, FilterBar, PageBody, TABLE, TD, TextButton, TH, TitleBar } from "./ui";
 import type { Ctx } from "./model";
-import { openContextMenu } from "./contextMenu";
+import { copyText, openContextMenu } from "./contextMenu";
 
 const POLL_MS = 5000;
 // `docker stats` takes a second or two and some CPU of its own: sample it less often.
@@ -522,10 +522,10 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                                   <tr
                                     className="transition-colors hover:bg-hover"
                                     onContextMenu={(e) =>
-                                      openContextMenu(e, [
-                                        { label: "Copy Container Name", copy: r.name },
-                                        { label: "Copy Container ID", copy: r.id },
-                                        { label: "Copy Image", copy: r.image },
+                                      openContextMenu(e, `Actions for ${r.name}`, [
+                                        { label: "Copy Container Name", icon: Copy, onSelect: () => copyText(r.name) },
+                                        { label: "Copy Container ID", icon: Hash, onSelect: () => copyText(r.id) },
+                                        { label: "Copy Image", icon: Layers, onSelect: () => copyText(r.image) },
                                       ])
                                     }
                                   >

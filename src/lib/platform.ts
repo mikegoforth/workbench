@@ -374,6 +374,29 @@ export function windowsCommandPrompt(): Launch {
   return { command: cmd, args: ["/d", "/s", "/c", `"start "" "${cmd}""`], detached: true, verbatim: true };
 }
 
+/**
+ * Opens a project folder in the system's file manager, to be run in that
+ * folder. macOS: `open -a Finder` (so a folder named like an app or a package
+ * still opens as a folder). Linux: xdg-open, which picks the desktop's file
+ * manager. Windows: explorer.exe with ".", started in the folder, so the path
+ * is never on a command line (explorer.exe doesn't parse arguments the way
+ * other programs do) and its exit code, 1 even when it worked, is never read.
+ */
+export function folderLaunch(dir: string): Launch | null {
+  switch (platform()) {
+    case "mac":
+      return { command: "open", args: ["-a", "Finder", dir] };
+    case "linux": {
+      const xdgOpen = which("xdg-open");
+      return xdgOpen ? { command: xdgOpen, args: [dir], detached: true } : null;
+    }
+    case "windows":
+      return { command: path.win32.join(windowsDir(), "explorer.exe"), args: ["."], detached: true };
+    default:
+      return null;
+  }
+}
+
 // ---- Processes -------------------------------------------------------------
 
 /**

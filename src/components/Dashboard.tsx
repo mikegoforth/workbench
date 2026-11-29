@@ -29,6 +29,7 @@ import ProjectsView from "./ProjectsView";
 import PortsView from "./PortsView";
 import SideNav from "./SideNav";
 import StatusBar from "./StatusBar";
+import { ContextMenuHost } from "./contextMenu";
 import TodosView from "./TodosView";
 import { usePreferences } from "./usePreferences";
 
@@ -924,6 +925,7 @@ export default function Dashboard() {
         </div>
       )}
       <StatusBar />
+      <ContextMenuHost />
       {picker && (
         <ProjectPicker
           title="Go to"

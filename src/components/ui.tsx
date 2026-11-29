@@ -18,6 +18,7 @@ import {
   Kbd as HeroKbd,
   Label,
   SearchField,
+  Separator,
   Tabs as HeroTabs,
   ToggleButton,
   ToggleButtonGroup,
@@ -714,6 +715,58 @@ export interface MenuItem {
   checked?: boolean;
 }
 
+/** A menu's line: an action, or null for a divider. */
+export type MenuLine = MenuItem | null;
+
+/** The lines with no divider first, last or twice in a row. */
+export function tidyMenu(lines: MenuLine[]): MenuLine[] {
+  const out: MenuLine[] = [];
+  for (const line of lines) if (line !== null || (out.length > 0 && out[out.length - 1] !== null)) out.push(line);
+  while (out.length > 0 && out[out.length - 1] === null) out.pop();
+  return out;
+}
+
+/**
+ * The list inside a menu, shared by ⋮ menus and right-click menus so they
+ * look and behave the same. Items are keyed by label, so labels must be
+ * unique within a menu.
+ */
+export function MenuList({ label, items }: { label: string; items: MenuLine[] }) {
+  const lines = tidyMenu(items);
+  const actions = lines.filter((it): it is MenuItem => it !== null);
+  // A pick-one menu (some item has `checked`) shows ticks and is announced as radio items.
+  const pickOne = actions.some((it) => it.checked !== undefined);
+  return (
+    <Dropdown.Menu
+      aria-label={label}
+      disabledKeys={actions.filter((it) => it.disabled).map((it) => it.label)}
+      selectionMode={pickOne ? "single" : "none"}
+      selectedKeys={actions.filter((it) => it.checked).map((it) => it.label)}
+      onAction={(key) => actions.find((it) => it.label === key)?.onSelect?.()}
+    >
+      {lines.map((it, i) => {
+        if (it === null) return <Separator key={`divider-${i}`} className="my-1" />;
+        const Icon = it.icon;
+        return (
+          <Dropdown.Item
+            key={it.label}
+            id={it.label}
+            textValue={it.label}
+            variant={it.danger ? "danger" : "default"}
+            href={it.href}
+            target={it.href ? "_blank" : undefined}
+            rel={it.href ? "noopener noreferrer" : undefined}
+          >
+            {Icon && <Icon aria-hidden size={16} strokeWidth={2} className={it.danger ? "text-bad" : "text-fg-2"} />}
+            <Label>{it.label}</Label>
+            {pickOne && <Dropdown.ItemIndicator />}
+          </Dropdown.Item>
+        );
+      })}
+    </Dropdown.Menu>
+  );
+}
+
 /**
  * A button that opens a list of actions: a HeroUI Dropdown. The list is a
  * popover (a scrolling table can't clip it) with arrow-key navigation and
@@ -730,45 +783,17 @@ export function Menu({
   label: string;
   icon?: LucideIcon;
   text?: ReactNode;
-  items: MenuItem[];
+  items: MenuLine[];
   variant?: Variant;
   size?: Size;
 }) {
-  // A pick-one menu (some item has `checked`) shows ticks and is announced as radio items.
-  const pickOne = items.some((it) => it.checked !== undefined);
   return (
     <Dropdown>
-      {/* Items are keyed by label, so labels must be unique within a menu. */}
       <Button variant={variant} size={size} icon={icon} aria-label={text ? undefined : label} title={label}>
         {text}
       </Button>
       <Dropdown.Popover placement="bottom end" className="min-w-52">
-        <Dropdown.Menu
-          aria-label={label}
-          disabledKeys={items.filter((it) => it.disabled).map((it) => it.label)}
-          selectionMode={pickOne ? "single" : "none"}
-          selectedKeys={items.filter((it) => it.checked).map((it) => it.label)}
-          onAction={(key) => items.find((it) => it.label === key)?.onSelect?.()}
-        >
-          {items.map((it) => {
-            const Icon = it.icon;
-            return (
-              <Dropdown.Item
-                key={it.label}
-                id={it.label}
-                textValue={it.label}
-                variant={it.danger ? "danger" : "default"}
-                href={it.href}
-                target={it.href ? "_blank" : undefined}
-                rel={it.href ? "noopener noreferrer" : undefined}
-              >
-                {Icon && <Icon aria-hidden size={16} strokeWidth={2} className={it.danger ? "text-bad" : "text-fg-2"} />}
-                <Label>{it.label}</Label>
-                {pickOne && <Dropdown.ItemIndicator />}
-              </Dropdown.Item>
-            );
-          })}
-        </Dropdown.Menu>
+        <MenuList label={label} items={items} />
       </Dropdown.Popover>
     </Dropdown>
   );

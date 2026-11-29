@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleCheck, Globe } from "lucide-react";
+import { ArrowRight, CircleCheck, ExternalLink, Globe, Hash, Link } from "lucide-react";
 import { ageShort } from "@/lib/format";
 import { layoutTree, portsTree, ROOT_ID, type TreeGroup, type TreeHolder, type TreeLeaf } from "@/lib/portsTree";
 import type { ListeningPort } from "@/lib/types";
-import { openContextMenu } from "./contextMenu";
+import { copyText, openContextMenu } from "./contextMenu";
 
 const PILL = 24;
 const PAD = 4;
@@ -283,11 +283,12 @@ function LeafNode({
       onFocus={() => setHot(l.id)}
       onBlur={() => setHot(null)}
       onContextMenu={(e) =>
-        openContextMenu(e, [
-          ...(p.url ? [{ label: "Open in Browser", href: p.url }] : []),
-          { label: "Copy Address", copy: p.url ?? `localhost:${p.port}` },
-          { label: "Copy Port", copy: String(p.port) },
-          ...(holder.project ? [null, { label: `Open ${holder.project}`, onSelect: () => onOpenProject(holder.project!) }] : []),
+        openContextMenu(e, `Port ${p.port}`, [
+          p.url ? { label: "Open in Browser", icon: ExternalLink, href: p.url } : null,
+          { label: "Copy Address", icon: Link, onSelect: () => copyText(p.url ?? `localhost:${p.port}`) },
+          { label: "Copy Port", icon: Hash, onSelect: () => copyText(String(p.port)) },
+          null,
+          holder.project ? { label: `Open ${holder.project}`, icon: ArrowRight, onSelect: () => onOpenProject(holder.project!) } : null,
         ])
       }
       aria-label={`Port ${p.port}, ${holder.label}${l.detail ? ` (${l.detail})` : ""}${l.healthy ? ", healthy container" : ""}. ${reach(p)}.`}

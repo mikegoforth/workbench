@@ -42,18 +42,6 @@ export type DesktopPage = (typeof DESKTOP_PAGES)[number];
 /** What the app's menus ask the page to do, besides opening a page. */
 export type DesktopCommand = "search" | "rescan";
 
-/**
- * A line in a right-click menu the page asks for (showContextMenu). The app
- * copies, reveals a file in Finder or opens a web page itself; any other
- * choice comes back to the page by its id.
- */
-export type ContextMenuItem =
-  | { separator: true }
-  | { label: string; id: string; enabled?: boolean }
-  | { label: string; copy: string }
-  | { label: string; reveal: string }
-  | { label: string; url: string };
-
 /** What the preload script exposes on `window.workbench` in the desktop app. */
 export interface WorkbenchDesktop {
   version: string;
@@ -75,8 +63,6 @@ export interface WorkbenchDesktop {
   showAppMenu?(): void;
   /** The Go and View menus' commands: search, refresh every project. */
   onCommand?(listener: (command: DesktopCommand) => void): () => void;
-  /** Shows a system right-click menu at `at` (the click, in the page's pixels); resolves with the chosen item's id (null for none, or one the app handled). */
-  showContextMenu?(items: ContextMenuItem[], at?: { x: number; y: number }): Promise<string | null>;
   /** The folder or file a dropped item is, on disk (Electron hides it from the page otherwise). */
   pathForFile?(file: File): string;
   /** The Alerts count (the sidebar's badge), for the Dock icon and the menu-bar menu. */

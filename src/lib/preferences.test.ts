@@ -4,6 +4,7 @@ import {
   defaultTerminal,
   EDITORS,
   editorLabel,
+  fileManagerLabel,
   isEditorId,
   isRescanId,
   isTerminalFor,
@@ -142,5 +143,13 @@ describe("calendar preference", () => {
   it("shows work done unless turned off", () => {
     expect(resolvePreferences({}, "mac").calendar).toBe("work");
     expect(resolvePreferences({ calendar: "off" }, "mac").calendar).toBe("off");
+  });
+});
+
+describe("fileManagerLabel", () => {
+  it("names each system's file manager", () => {
+    expect(fileManagerLabel("mac")).toBe("Finder");
+    expect(fileManagerLabel("windows")).toBe("File Explorer");
+    expect(fileManagerLabel("linux")).toBe("Files");
   });
 });

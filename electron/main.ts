@@ -1,7 +1,6 @@
 import {
   app,
   BrowserWindow,
-  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -27,7 +26,6 @@ import { compareVersions, RELEASES } from "../src/lib/releaseNotes";
 import { loginShellPath } from "./shellPath";
 import { trayMenu, trayShowsUpdate, trayTooltip, type TrayAction, type TrayItem } from "./trayMenu";
 import { windowPlacement, type SavedWindow } from "./windowState";
-import { contextMenuLines } from "./contextMenu";
 import type { DesktopCommand, DesktopPage, UpdateStatus } from "./updateTypes";
 
 /**
@@ -253,6 +251,15 @@ function stopServer() {
 
 // ---- Window ----
 
+/** A URL's origin, or undefined if it isn't one. */
+function safeOrigin(url: string | undefined): string | undefined {
+  try {
+    return url ? new URL(url).origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function openExternal(url: string) {
   if (/^(https?|mailto):/i.test(url)) shell.openExternal(url);
 }
@@ -260,7 +267,9 @@ function openExternal(url: string) {
 /**
  * The window's session: every request to the server carries the launch token,
  * and every permission request (camera, microphone, notifications…) is
- * refused, since nothing in workbench uses them.
+ * refused, since nothing in workbench uses them. The one exception is the
+ * app's own page writing text to the clipboard (its Copy buttons and menu
+ * items); it can never read the clipboard.
  */
 function secureSession(appOrigin: string) {
   const ses = session.defaultSession;
@@ -268,8 +277,9 @@ function secureSession(appOrigin: string) {
     if (new URL(details.url).origin === appOrigin) details.requestHeaders[TOKEN_HEADER] = apiToken;
     callback({ requestHeaders: details.requestHeaders });
   });
-  ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  ses.setPermissionCheckHandler(() => false);
+  const allowed = (permission: string, origin: string | undefined) => permission === "clipboard-sanitized-write" && origin === appOrigin;
+  ses.setPermissionRequestHandler((_contents, permission, callback, details) => callback(allowed(permission, safeOrigin(details.requestingUrl))));
+  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => allowed(permission, safeOrigin(requestingOrigin)));
   // Failed API calls from the window go in main.log (a 403 here would mean the token isn't being sent).
   ses.webRequest.onCompleted({ urls: ["http://127.0.0.1/*"] }, (details) => {
     const url = new URL(details.url);
@@ -417,39 +427,6 @@ ipcMain.on("window:title-bar-colors", (event, colors: { background?: unknown; fo
   const { background, foreground } = colors ?? {};
   if (typeof background !== "string" || typeof foreground !== "string" || !CSS_COLOR.test(background) || !CSS_COLOR.test(foreground)) return;
   win.setTitleBarOverlay({ color: background, symbolColor: foreground, height: TITLE_BAR_HEIGHT - 1 });
-});
-
-// Right-click menus (contextMenu.ts checks them). The app copies, reveals and opens links
-// itself; any other choice goes back to the page. On macOS a menu item's click can arrive
-// just after the menu reports it closed, so "nothing chosen" waits a moment.
-ipcMain.handle("window:context-menu", (event, items: unknown, at: { x?: unknown; y?: unknown } | undefined) => {
-  const window = win;
-  const lines = contextMenuLines(items);
-  if (!window || event.sender !== window.webContents || !lines) return null;
-  return new Promise<string | null>((resolve) => {
-    const menu = Menu.buildFromTemplate(
-      lines.map((line): MenuItemConstructorOptions => {
-        if ("separator" in line) return { type: "separator" };
-        const { effect } = line;
-        return {
-          label: line.label,
-          enabled: line.enabled,
-          click: () => {
-            if (effect.kind === "copy") clipboard.writeText(effect.text);
-            else if (effect.kind === "reveal") {
-              if (fs.existsSync(effect.path)) shell.showItemInFolder(effect.path);
-            } else if (effect.kind === "url") openExternal(effect.url);
-            else return resolve(effect.id);
-            resolve(null);
-          },
-        };
-      })
-    );
-    // At the click (page pixels times the zoom), else at the pointer.
-    const zoom = window.webContents.getZoomFactor();
-    const point = typeof at?.x === "number" && typeof at?.y === "number" && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: Math.round(at.x * zoom), y: Math.round(at.y * zoom) } : {};
-    menu.popup({ window, ...point, callback: () => setTimeout(() => resolve(null), 100) });
-  });
 });
 
 // Windows: the menus (File, Edit, View, Go), from the top bar's menu button, since a window
