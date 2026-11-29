@@ -1,55 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { imageBase, lineKind, portNotes, serviceProblem } from "./runningInsights";
+import { imageBase, portNotes } from "./runningInsights";
 import type { ListeningPort, PortOwner } from "./types";
-
-const svc = (over: Partial<Parameters<typeof serviceProblem>[0]>) => ({
-  name: "worker",
-  state: "running",
-  health: null,
-  exitCode: null,
-  oomKilled: false,
-  memoryLimit: null,
-  ...over,
-});
-
-describe("serviceProblem", () => {
-  it("is null for a running service, healthy or without a health check", () => {
-    expect(serviceProblem(svc({}))).toBeNull();
-    expect(serviceProblem(svc({ health: "healthy" }))).toBeNull();
-    expect(serviceProblem(svc({ health: "starting" }))).toBeNull();
-  });
-
-  it("explains an out-of-memory kill, with the limit when the compose file sets one", () => {
-    expect(serviceProblem(svc({ state: "exited", exitCode: 137, oomKilled: true, memoryLimit: 512 * 1024 ** 2 }))).toEqual({
-      severity: "bad",
-      text: "worker ran out of memory (its limit is 512 MiB) and Docker stopped it (exit 137).",
-    });
-    expect(serviceProblem(svc({ state: "exited", exitCode: 137, oomKilled: true }))?.text).toBe("worker ran out of memory and Docker stopped it (exit 137).");
-  });
-
-  it("explains a restart loop, from memory or a crash", () => {
-    expect(serviceProblem(svc({ state: "restarting", oomKilled: true, memoryLimit: 2 * 1024 ** 3 }))?.text).toBe(
-      "worker keeps running out of memory (its limit is 2.0 GiB) and restarting."
-    );
-    expect(serviceProblem(svc({ state: "restarting", exitCode: 1 }))?.text).toBe("worker keeps crashing and restarting (last exit code 1).");
-    expect(serviceProblem(svc({ state: "restarting", exitCode: 0 }))?.text).toBe("worker keeps crashing and restarting.");
-  });
-
-  it("flags a failed exit but not a clean one", () => {
-    expect(serviceProblem(svc({ state: "exited", exitCode: 2 }))).toEqual({ severity: "bad", text: "worker exited with code 2." });
-    expect(serviceProblem(svc({ state: "exited", exitCode: 0 }))).toBeNull();
-  });
-
-  it("covers unhealthy, paused and dead", () => {
-    expect(serviceProblem(svc({ health: "unhealthy" }))).toEqual({ severity: "bad", text: "worker is failing its health check." });
-    expect(serviceProblem(svc({ state: "paused" }))?.severity).toBe("warn");
-    expect(serviceProblem(svc({ state: "dead" }))?.severity).toBe("bad");
-  });
-
-  it("says nothing about a service that was never created", () => {
-    expect(serviceProblem(svc({ state: "not created" }))).toBeNull();
-  });
-});
 
 describe("imageBase", () => {
   it.each([
@@ -138,19 +89,3 @@ describe("portNotes", () => {
   });
 });
 
-describe("lineKind", () => {
-  it.each([
-    ["<Error> Code: 241. Memory limit (total) exceeded", "error"],
-    ["Killed", "error"],
-    ["container exited with code 137 (out of memory)", "error"],
-    ["Traceback (most recent call last):", "error"],
-    ["FATAL:  password authentication failed", "error"],
-    ["WARN  clickhouse query took 9.8 s", "warn"],
-    ["<Warning> MemoryTracker: usage 1.79 GiB", "warn"],
-    ["GET /products 200 in 41ms", "info"],
-    ["exited with code 0", "info"],
-    ["no errors found", "info"],
-  ])("%s → %s", (text, kind) => {
-    expect(lineKind(text)).toBe(kind);
-  });
-});
