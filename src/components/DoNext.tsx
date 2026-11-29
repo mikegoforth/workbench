@@ -200,7 +200,7 @@ function StepButton({
       return <SyncButton project={step.project} kind={a.kind} onDone={ctx.actions.replaceProject} quiet />;
     case "ports":
       return (
-        <Button size="sm" variant="ghost" icon={Network} onClick={() => ctx.actions.go("servers")}>
+        <Button size="sm" variant="ghost" icon={Network} onClick={() => ctx.actions.go("ports")}>
           See ports
         </Button>
       );

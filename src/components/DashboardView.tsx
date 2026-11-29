@@ -5,7 +5,7 @@ import { leftRunning } from "@/lib/attention";
 import { ageShort } from "@/lib/format";
 import { serviceState } from "./Docker";
 import DoNext from "./DoNext";
-import { usePorts } from "./running/parts";
+import { usePorts } from "./usePorts";
 import { Button, PageBody, Panel, StatusIcon, TextButton, TitleBar } from "./ui";
 import type { Ctx, Item } from "./model";
 import { Serving, useServer } from "./ServersView";

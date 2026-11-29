@@ -27,7 +27,6 @@ import UpdateBanner from "./UpdateBanner";
 import { queryRows, type ChipId, type Sort, type SortKey } from "./projectQuery";
 import ProjectsView from "./ProjectsView";
 import PortsView from "./PortsView";
-import RunningView from "./running/RunningView";
 import SideNav from "./SideNav";
 import TodosView from "./TodosView";
 import { usePreferences } from "./usePreferences";
@@ -322,9 +321,7 @@ export default function Dashboard() {
 
   // The order j / k walks: whatever list the current page shows.
   const navOrder =
-    route.view === "servers"
-      ? derived.servers
-      : route.view === "attention"
+    route.view === "attention"
         ? derived.attention
         : route.view === "projects" || route.view === "hidden"
           ? rows
@@ -724,9 +721,6 @@ export default function Dashboard() {
             focusName={focusName}
           />
         );
-        break;
-      case "servers":
-        content = <RunningView ctx={ctx} items={derived.servers} />;
         break;
       case "ports":
         content = <PortsView ctx={ctx} />;
