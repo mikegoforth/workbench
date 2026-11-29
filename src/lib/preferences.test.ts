@@ -107,16 +107,17 @@ describe("sanitizePreferences", () => {
 
 describe("resolvePreferences", () => {
   it("uses the defaults when nothing is saved", () => {
-    expect(resolvePreferences(undefined, "mac")).toEqual({ editor: "vscode", terminal: "terminal", rescan: "manual" });
-    expect(resolvePreferences({}, "linux")).toEqual({ editor: "vscode", terminal: "auto", rescan: "manual" });
-    expect(resolvePreferences({}, "windows")).toEqual({ editor: "vscode", terminal: "wt", rescan: "manual" });
+    expect(resolvePreferences(undefined, "mac")).toEqual({ editor: "vscode", terminal: "terminal", rescan: "manual", calendar: "work" });
+    expect(resolvePreferences({}, "linux")).toEqual({ editor: "vscode", terminal: "auto", rescan: "manual", calendar: "work" });
+    expect(resolvePreferences({}, "windows")).toEqual({ editor: "vscode", terminal: "wt", rescan: "manual", calendar: "work" });
   });
 
   it("uses what's saved where it applies", () => {
-    expect(resolvePreferences({ editor: "webstorm", terminal: "ghostty", rescan: "1m" }, "mac")).toEqual({
+    expect(resolvePreferences({ editor: "webstorm", terminal: "ghostty", rescan: "1m", calendar: "off" }, "mac")).toEqual({
       editor: "webstorm",
       terminal: "ghostty",
       rescan: "1m",
+      calendar: "off",
     });
   });
 
@@ -127,7 +128,19 @@ describe("resolvePreferences", () => {
   });
 
   it("falls back to the defaults for ids that slipped past (a hand-edited object)", () => {
-    const bad = { editor: "emacs", terminal: "hyper", rescan: "1h" } as unknown as Parameters<typeof resolvePreferences>[0];
-    expect(resolvePreferences(bad, "mac")).toEqual({ editor: "vscode", terminal: "terminal", rescan: "manual" });
+    const bad = { editor: "emacs", terminal: "hyper", rescan: "1h", calendar: "agenda" } as unknown as Parameters<typeof resolvePreferences>[0];
+    expect(resolvePreferences(bad, "mac")).toEqual({ editor: "vscode", terminal: "terminal", rescan: "manual", calendar: "work" });
+  });
+});
+
+describe("calendar preference", () => {
+  it("keeps a known calendar and drops anything else", () => {
+    expect(sanitizePreferences({ calendar: "off" })).toEqual({ calendar: "off" });
+    expect(sanitizePreferences({ calendar: "agenda" })).toEqual({});
+  });
+
+  it("shows work done unless turned off", () => {
+    expect(resolvePreferences({}, "mac").calendar).toBe("work");
+    expect(resolvePreferences({ calendar: "off" }, "mac").calendar).toBe("off");
   });
 });

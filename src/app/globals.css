@@ -323,8 +323,25 @@
   --radius-xl: 1rem;
 }
 
-/* Dialogs settle in from just below: short, eased out, and skipped under reduced motion (motion-safe:). */
+/*
+ * Dialogs settle in from just below: short, eased out, and skipped under reduced motion (motion-safe:).
+ * "All clear" pops in once with a little wiggle, also motion-safe only.
+ */
 @theme {
+  --animate-cheer: cheer 650ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  @keyframes cheer {
+    0% {
+      opacity: 0;
+      transform: scale(0.6) rotate(-14deg);
+    }
+    60% {
+      opacity: 1;
+      transform: scale(1.08) rotate(6deg);
+    }
+    100% {
+      transform: none;
+    }
+  }
   --animate-dialog-in: dialog-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
   @keyframes dialog-in {
     from {
@@ -387,6 +404,29 @@
   textarea::placeholder {
     color: var(--fg-3);
     opacity: 1;
+  }
+}
+
+/* ---- Dashboard backdrop ---- */
+
+/*
+ * A faint dot grid behind the Dashboard's cards: it shows only in the gaps
+ * between them, in each theme's own ink, and scrolls with the page. The
+ * high-contrast themes (and a system request for more contrast) go without.
+ */
+@layer components {
+  .dash-texture {
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 10%, transparent) 1px, transparent 1.5px);
+    background-size: 22px 22px;
+    background-attachment: local;
+  }
+  :root[data-theme^="hc-"] .dash-texture {
+    background-image: none;
+  }
+  @media (prefers-contrast: more) {
+    .dash-texture {
+      background-image: none;
+    }
   }
 }
 

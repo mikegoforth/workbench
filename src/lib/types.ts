@@ -353,6 +353,26 @@ export interface PullRequests {
 
 export type PullRequestsErrorReason = "missing" | "signed-out" | "rate-limited" | "failed";
 
+// ---- Work done (/api/work) ----
+
+/** One of your commits, for the Dashboard's calendar. */
+export interface WorkEntry {
+  project: string;
+  /** Abbreviated hash. */
+  hash: string;
+  /** Author date, ISO 8601 with its offset. */
+  at: string;
+  subject: string;
+}
+
+export interface WorkLog {
+  /** The start of the window asked for, ISO 8601. */
+  since: string;
+  /** Newest first. */
+  entries: WorkEntry[];
+  generatedAt: string;
+}
+
 // ---- Account (/api/account) ----
 
 /** Who's using Workbench, for the account menu. */
@@ -464,6 +484,12 @@ export interface Overview {
   githubError: string | null;
 }
 
+/** A project opened in Workbench, and when. */
+export interface RecentProject {
+  name: string;
+  at: string;
+}
+
 export interface SettingsData {
   hiddenProjects: string[];
   /** Project name → fingerprint of the conditions that were parked. */
@@ -472,6 +498,8 @@ export interface SettingsData {
   projectsDir?: string;
   /** More folders of projects, added in Preferences (like a game launcher's extra library folders). Absolute paths. */
   extraProjectDirs?: string[];
+  /** Projects opened in Workbench, most recent first (for the Dashboard's Recently opened). */
+  recentProjects?: RecentProject[];
   /** When first-run setup was finished; unset means it hasn't been. */
   setupCompletedAt?: string;
   /** Editor, terminal and rescan interval, as ids from preferences.ts; unset ones use the defaults. */

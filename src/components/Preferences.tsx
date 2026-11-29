@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CodeXml, LoaderCircle, Palette, RefreshCw, SquareTerminal, TimerReset } from "lucide-react";
-import { editorLabel, RESCAN_INTERVALS, type Preferences as Prefs } from "@/lib/preferences";
+import { CalendarDays, CodeXml, LoaderCircle, Palette, RefreshCw, SquareTerminal, TimerReset } from "lucide-react";
+import { CALENDAR_SOURCES, editorLabel, RESCAN_INTERVALS, type Preferences as Prefs } from "@/lib/preferences";
 import type { AppChoices, PreferencesInfo } from "@/lib/types";
 import ProjectFolders from "./ProjectFolders";
 import { ThemeSetting } from "./ThemeSwitch";
@@ -65,6 +65,7 @@ export default function Preferences({ onChangeMainFolder, onFoldersChanged }: { 
 
   const editor = info ? editorLabel(info.preferences.editor) : "your editor";
   const rescanItems = RESCAN_INTERVALS.map((r) => ({ id: r.id, label: r.label }));
+  const calendarItems = CALENDAR_SOURCES.map((c) => ({ id: c.id, label: c.label }));
 
   return (
     <div className="flex flex-col gap-4">
@@ -136,6 +137,27 @@ export default function Preferences({ onChangeMainFolder, onFoldersChanged }: { 
           {saving === "rescan" && <LoaderCircle aria-label="Saving" size={16} className="animate-spin text-brand" />}
         </div>
         {error?.key === "rescan" && (
+          <p role="alert" className="mt-2 text-[13px] text-bad">
+            {error.message}
+          </p>
+        )}
+      </Panel>
+
+      <Panel
+        id="prefs-calendar"
+        title="Dashboard calendar"
+        icon={CalendarDays}
+        description="What the calendar on the right of the Dashboard shows. Work done: the days you committed, across every project, and each day's commits."
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          {info ? (
+            <Segmented label="Dashboard calendar" items={calendarItems} value={info.preferences.calendar} onChange={(id) => choose("calendar", id)} />
+          ) : (
+            <Loading />
+          )}
+          {saving === "calendar" && <LoaderCircle aria-label="Saving" size={16} className="animate-spin text-brand" />}
+        </div>
+        {error?.key === "calendar" && (
           <p role="alert" className="mt-2 text-[13px] text-bad">
             {error.message}
           </p>

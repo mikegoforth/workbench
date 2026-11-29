@@ -139,7 +139,7 @@ export function LinkButton({ variant, size = "md", icon: Icon, children, classNa
   );
 }
 
-type TextButtonProps = Pick<AriaButtonProps, "aria-label" | "aria-expanded" | "aria-controls"> & {
+type TextButtonProps = Pick<AriaButtonProps, "aria-label" | "aria-expanded" | "aria-controls" | "slot"> & {
   onClick?: () => void;
   disabled?: boolean;
   /** sm: 13px, for card and list actions. inherit: the surrounding text's size, for names in tables and sentences. */

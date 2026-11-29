@@ -93,9 +93,11 @@ export function stripState(
   const behind = p.aheadBehind?.behind ?? 0;
   const ahead = p.aheadBehind?.ahead ?? 0;
   // Both at once is one issue with one fix (rebase, then push), not two that a pull can't solve.
-  if (behind && ahead) reasons.push({ id: "diverged", severity: "hold", label: `Diverged: ${ahead} unpushed, ${behind} behind`, action: { kind: "rebase" } });
-  else if (behind) reasons.push({ id: "behind", severity: "hold", label: `${behind} behind`, action: { kind: "pull" } });
-  else if (ahead) reasons.push({ id: "ahead", severity: "hold", label: `${ahead} unpushed`, action: { kind: "push" } });
+  // In plain words: what there is to push and pull, and what a diverged branch needs.
+  const commits = (n: number) => (n === 1 ? "1 commit" : `${n} commits`);
+  if (behind && ahead) reasons.push({ id: "diverged", severity: "hold", label: `${commits(ahead)} to push, ${behind} to pull · needs a rebase`, action: { kind: "rebase" } });
+  else if (behind) reasons.push({ id: "behind", severity: "hold", label: `${commits(behind)} to pull`, action: { kind: "pull" } });
+  else if (ahead) reasons.push({ id: "ahead", severity: "hold", label: `${commits(ahead)} to push`, action: { kind: "push" } });
 
   // Notes are printed on the strip but never pull it into Needs you on their own.
   const changed = (p.uncommittedChanges ?? 0) + (p.untrackedFiles ?? 0);

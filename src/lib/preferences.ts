@@ -94,10 +94,23 @@ export const RESCAN_INTERVALS = [
 
 export type RescanId = (typeof RESCAN_INTERVALS)[number]["id"];
 
+/**
+ * What the Dashboard's calendar shows. Work done is your commits across every
+ * project, from local git. Other sources (macOS Calendar, Google Calendar, todo
+ * due dates) join this list as they're built.
+ */
+export const CALENDAR_SOURCES = [
+  { id: "work", label: "Work done" },
+  { id: "off", label: "Off" },
+] as const;
+
+export type CalendarId = (typeof CALENDAR_SOURCES)[number]["id"];
+
 export interface Preferences {
   editor: EditorId;
   terminal: TerminalId;
   rescan: RescanId;
+  calendar: CalendarId;
 }
 
 /** What settings.json holds: only what was chosen, each an id from the lists above. */
@@ -129,12 +142,14 @@ export function defaultTerminal(os: Platform): TerminalId {
 export const DEFAULT_EDITOR: EditorId = "vscode";
 /** Rescanning used to be manual only. */
 export const DEFAULT_RESCAN: RescanId = "manual";
+export const DEFAULT_CALENDAR: CalendarId = "work";
 
 const isOneOf = <T extends string>(list: readonly Option<T>[], value: unknown): value is T =>
   typeof value === "string" && list.some((o) => o.id === value);
 
 export const isEditorId = (value: unknown): value is EditorId => isOneOf(EDITORS, value);
 export const isRescanId = (value: unknown): value is RescanId => isOneOf(RESCAN_INTERVALS, value);
+export const isCalendarId = (value: unknown): value is CalendarId => isOneOf(CALENDAR_SOURCES, value);
 /** A terminal id on any system (what settings.json may hold). */
 export const isTerminalId = (value: unknown): value is TerminalId => isOneOf(ALL_TERMINALS, value);
 /** A terminal id this system offers. */
@@ -148,6 +163,7 @@ export function sanitizePreferences(raw: unknown): StoredPreferences {
     ...(isEditorId(r.editor) ? { editor: r.editor } : {}),
     ...(isTerminalId(r.terminal) ? { terminal: r.terminal } : {}),
     ...(isRescanId(r.rescan) ? { rescan: r.rescan } : {}),
+    ...(isCalendarId(r.calendar) ? { calendar: r.calendar } : {}),
   };
 }
 
@@ -157,6 +173,7 @@ export function resolvePreferences(stored: StoredPreferences | undefined, os: Pl
     editor: isEditorId(stored?.editor) ? stored.editor : DEFAULT_EDITOR,
     terminal: isTerminalFor(os, stored?.terminal) ? stored.terminal : defaultTerminal(os),
     rescan: isRescanId(stored?.rescan) ? stored.rescan : DEFAULT_RESCAN,
+    calendar: isCalendarId(stored?.calendar) ? stored.calendar : DEFAULT_CALENDAR,
   };
 }
 

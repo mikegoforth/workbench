@@ -6,7 +6,7 @@ import { staleParks, stripState } from "@/lib/attention";
 import { listCount } from "@/lib/pullRequestRows";
 import { rescanMs } from "@/lib/preferences";
 import { changedCount, openTodoCount, projectStatus } from "@/lib/status";
-import type { ContainerProblem, DockerDaemon, Overview, ProjectInfo, ProjectsDirInfo, RequirementsResult } from "@/lib/types";
+import type { ContainerProblem, DockerDaemon, Overview, ProjectInfo, ProjectsDirInfo, RecentProject, RequirementsResult } from "@/lib/types";
 import { useShortcut } from "@/lib/useShortcut";
 import ActivityView from "./ActivityView";
 import ContainersView from "./ContainersView";
@@ -118,6 +118,13 @@ export default function Dashboard() {
   const [runningCheck, setRunningCheck] = useState(0);
 
   const [route, setRoute] = useState<Route>({ view: "dashboard", project: null, tab: "details" });
+  // Projects opened here, most recent first (the Dashboard's Recently opened), kept in settings.
+  const [recent, setRecent] = useState<RecentProject[]>([]);
+  useEffect(() => {
+    getJSON<RecentProject[]>("/api/recent")
+      .then(setRecent)
+      .catch(() => {});
+  }, []);
   const [query, setQuery] = useState("");
   const [chips, setChips] = useState<Set<ChipId>>(new Set());
   const [sort, setSort] = useState<Sort>({ key: "status", dir: "asc" });
@@ -339,6 +346,16 @@ export default function Dashboard() {
           : queryRows(items, false, "", new Set(), sort);
 
   const openItem = route.project ? (items.find((i) => i.project.name === route.project) ?? null) : null;
+
+  // Note each project as it's opened, for the Dashboard's Recently opened.
+  const openedName = openItem?.project.name ?? null;
+  useEffect(() => {
+    if (!openedName) return;
+    fetch("/api/recent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project: openedName }) })
+      .then((res) => (res.ok ? (res.json() as Promise<RecentProject[]>) : null))
+      .then((list) => list && setRecent(list))
+      .catch(() => {});
+  }, [openedName]);
 
   // ---- Navigation ----
 
@@ -712,7 +729,7 @@ export default function Dashboard() {
   } else {
     switch (route.view) {
       case "dashboard":
-        content = <DashboardView ctx={ctx} visible={derived.visible} attention={derived.attention} servers={derived.servers} />;
+        content = <DashboardView ctx={ctx} visible={derived.visible} attention={derived.attention} servers={derived.servers} recent={recent} />;
         break;
       case "projects":
       case "hidden":
@@ -797,7 +814,7 @@ export default function Dashboard() {
           {docker && (docker.state === "stopped" || docker.state === "error") && !dockerDismissed && !(route.view === "containers" && !route.project) && (
             <DockerNotice docker={docker} starting={dockerStarting} onStart={startDocker} onDismiss={() => setDockerDismissed(true)} />
           )}
-          <main key={route.project ?? route.view} className="min-h-0 flex-1 overflow-y-auto">
+          <main key={route.project ?? route.view} className={`min-h-0 flex-1 overflow-y-auto ${!route.project && route.view === "dashboard" ? "dash-texture" : ""}`}>
             {content}
           </main>
         </div>
