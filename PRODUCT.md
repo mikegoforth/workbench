@@ -8,7 +8,7 @@ web
 
 ## Users
 
-One person: a developer using it on their own computer (macOS, Windows or Linux), as a desktop app or at http://localhost:3000. No accounts, no team, no hosting. They work across dozens of folders in one projects folder: work and personal repos, most of them Node/Next.js, some Go, Expo or compose-only.
+One person: a developer using it on their own computer (macOS, Windows or Linux), as a desktop app or at http://localhost:3210. No accounts, no team, no hosting. They work across dozens of folders in one projects folder: work and personal repos, most of them Node/Next.js, some Go, Expo or compose-only.
 
 ## Product Purpose
 
@@ -32,7 +32,7 @@ It reads the actual machine: the real git state of every folder, the processes a
 ## Capabilities and Constraints
 
 - Scans every direct subfolder of the projects folder (chosen in setup; `~/Projects` by default), excluding Workbench's own checkout: git branch, changed/untracked files, ahead/behind, last commit, remote web URL, last fetch time.
-- Pages: Dashboard, Projects (table with filter chips: uncommitted, behind, unpushed, failing, todos), Running, Ports (every listening TCP port and what holds it), Needs attention, Pull requests (every open PR across GitHub waiting on your review or yours), Activity, Todos, Hidden projects; search with ⌘K or /. Projects can be hidden or parked; Running always shows running projects even if hidden.
+- Pages: Dashboard, Projects (table with filter chips: uncommitted, behind, unpushed, failing, todos), Containers, Ports (every listening TCP port and what holds it), Alerts, Checks, Pull requests (every open PR across GitHub waiting on your review or yours), Commits, Todos, Hidden projects; search with ⌘K or /. Projects can be hidden or parked; the Dashboard's Running card always shows running projects even if hidden.
 - Per project: notes and todos (stored in gitignored `data/`), setup checks (dependencies, env vars vs `.env.example` by name only, `.nvmrc` vs Node on PATH, compose file validity), dev environment Start/Stop (compose then dev script), dependency install, package.json script runner with live output, changed files (open in VS Code), fetch / fast-forward-only pull / rebase a diverged branch and push (previewed, never forced, undoable), history (commits, branches, stashes), GitHub status (CI, PRs, issues), README preview, open in VS Code / Terminal / GitHub.
 - Docker: compose stacks found in the project folder, its subfolders, and from container labels (so stacks started outside Workbench count); per-stack Start/Stop/Restart; container health, crash loops and error exits raised in Needs attention; merged container logs; Docker Desktop status with a Start button.
 - Keyboard: ⌘K (Ctrl K on Windows and Linux) or / to search; ↑/↓ or j/k to move through projects, Enter to open, Esc to go back; O, G, T, S for the editor, GitHub, the terminal, Start (editor and terminal are chosen in Preferences).
@@ -43,7 +43,7 @@ It reads the actual machine: the real git state of every folder, the processes a
 ## Brand Commitments
 
 - The product name is **Workbench** (lowercase).
-- The UI is organized like a cloud console (Google Cloud Console style): top bar with project picker and search, left navigation, title bars with inline actions, resource tables, tabbed resource pages. No Google branding.
+- The UI is organized like a cloud console (Google Cloud Console style): top bar with the logo (to the Dashboard) and one search box that goes to any project or page, left navigation, title bars with inline actions, resource tables, tabbed resource pages. No Google branding.
 
 ## Evidence on Hand
 
