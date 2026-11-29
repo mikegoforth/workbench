@@ -379,6 +379,34 @@
     outline-offset: 2px;
   }
 
+  /* Everything you can click shows the pointing hand, as links and HeroUI's controls do
+     (Tailwind v4 gives plain buttons the arrow): sidebar items, tabs, menu items,
+     checkboxes and the label beside one. Disabled ones show HeroUI's disabled cursor. */
+  :is(
+      button,
+      summary,
+      select,
+      [role="button"],
+      [role="tab"],
+      [role="option"],
+      [role^="menuitem"],
+      [role="switch"],
+      [role="checkbox"],
+      [role="radio"],
+      input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+      label:has(> input:is([type="checkbox"], [type="radio"]))
+    ) {
+    cursor: var(--cursor-interactive, pointer);
+  }
+  :is(button, select, input, [role="button"], [role="tab"], [role="option"], [role^="menuitem"]):is(:disabled, [aria-disabled="true"]),
+  label:has(> input:disabled) {
+    cursor: var(--cursor-disabled, not-allowed);
+  }
+  /* A menu item's text is a <label>, which browsers give the arrow: keep the item's hand. */
+  :is([role^="menuitem"], [role="option"]) :is(label, .label) {
+    cursor: inherit;
+  }
+
   /* High contrast has no tinted fills, so the current page, the chosen row and
      the selected tab get an outline instead, as in VS Code's high-contrast themes. */
   :root[data-theme^="hc-"] [aria-current="page"],
