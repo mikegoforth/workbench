@@ -21,7 +21,15 @@ vi.mock("child_process", async (importOriginal) => {
 vi.mock("./platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("./platform")>()), which: mocks.which }));
 vi.mock("./devenv", () => ({ liveRuns: mocks.liveRuns }));
 vi.mock("./docker", async (importOriginal) => ({ ...(await importOriginal<typeof import("./docker")>()), dockerSnapshot: mocks.dockerSnapshot }));
-vi.mock("./paths", () => ({ projectsDir: () => "/home/me/Projects" }));
+vi.mock("./paths", async () => {
+  const path = await import("path");
+  const root = "/home/me/Projects";
+  const under = (d: string) => {
+    const rel = path.relative(root, d);
+    return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : null;
+  };
+  return { projectRoots: () => [root], displayDir: (d: string) => under(d) ?? d, projectNameOf: (d: string) => under(d)?.split(path.sep)[0] ?? null };
+});
 
 import {
   etimeSeconds,

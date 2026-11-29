@@ -662,7 +662,7 @@ export default function Dashboard() {
       <>
         <TitleBar title="Preferences" />
         <PageBody className="max-w-3xl!">
-          <Preferences projectsDir={folderLabel} />
+          <Preferences onChangeMainFolder={() => go("folder")} onFoldersChanged={rescan} />
         </PageBody>
       </>
     );

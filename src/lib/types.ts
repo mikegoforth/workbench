@@ -470,6 +470,8 @@ export interface SettingsData {
   parked: Record<string, string>;
   /** Absolute path of the folder scanned for projects; unset means the env var or ~/Projects. */
   projectsDir?: string;
+  /** More folders of projects, added in Preferences (like a game launcher's extra library folders). Absolute paths. */
+  extraProjectDirs?: string[];
   /** When first-run setup was finished; unset means it hasn't been. */
   setupCompletedAt?: string;
   /** Editor, terminal and rescan interval, as ids from preferences.ts; unset ones use the defaults. */
@@ -533,6 +535,24 @@ export interface ProjectsDirInfo {
   source: "settings" | "env" | "default";
   exists: boolean;
   defaultDisplay: string;
+}
+
+/** One folder of projects, as Preferences lists them (GET /api/project-folders). */
+export interface ProjectFolderInfo {
+  dir: string;
+  /** `dir` with the home folder shortened to ~. */
+  display: string;
+  /** The main projects folder (set on the Projects folder page), listed first. */
+  main: boolean;
+  exists: boolean;
+  /** How many of its folders are projects. */
+  projects: number;
+  /** How many of those are hidden from lists (so the sidebar's count is lower). */
+  hidden: number;
+  /** Its projects whose names an earlier folder already has, shown with the folder's name added. */
+  renamed: { folder: string; name: string }[];
+  /** Folders left out because even the labelled name was taken (vanishingly rare). */
+  skipped: string[];
 }
 
 /** A folder holding git repos, found by GET /api/projects-dir/discover. */

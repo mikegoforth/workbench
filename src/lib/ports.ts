@@ -4,7 +4,7 @@ import path from "path";
 import { promisify } from "util";
 import { liveRuns, type LiveRun } from "./devenv";
 import { dockerSnapshot, isUp, projectOf, type Container } from "./docker";
-import { projectsDir } from "./paths";
+import { projectRoots } from "./paths";
 import { platform, powershellExe, system32, which } from "./platform";
 import type { ListeningPort, PortOwner, PortsResult } from "./types";
 
@@ -338,8 +338,14 @@ function runFor(pid: number, procs: Map<number, ProcInfo>, runs: Map<number, Liv
 function containerOwner(c: Container): PortOwner {
   let stackDir: string | null = null;
   if (c.project && c.stack && c.workingDir) {
-    const rel = path.relative(path.join(projectsDir(), c.project), c.workingDir);
-    if (!rel.startsWith("..") && !path.isAbsolute(rel)) stackDir = rel;
+    // Where in the project the stack runs from: the path under its projects folder, less the project's own folder.
+    for (const root of projectRoots()) {
+      const rel = path.relative(root, c.workingDir);
+      if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+        stackDir = rel.split(path.sep).slice(1).join(path.sep);
+        break;
+      }
+    }
   }
   return { kind: "container", project: c.project, container: c.name, image: c.image, stack: c.stack, service: c.service, stackDir };
 }
