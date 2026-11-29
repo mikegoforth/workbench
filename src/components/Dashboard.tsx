@@ -807,7 +807,7 @@ export default function Dashboard() {
           onToggleCollapsed={() => setNavCollapsed((c) => !c)}
         />
         {drawerOpen && (
-          <div className="fixed inset-x-0 top-14 bottom-0 z-40 lg:hidden">
+          <div className="fixed inset-x-0 top-(--appbar-h) bottom-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} aria-hidden />
             <SideNav className="relative h-full shadow-pop" view={route.view} counts={derived.counts} counting={firstScan} reviewCount={reviewCount} ciCount={ciCount} collapsed={false} onGo={go} />
           </div>

@@ -407,6 +407,61 @@
   }
 }
 
+/* ---- Desktop app window ---- */
+
+/* The top bar's height: slimmer in the desktop app, where it's also the window's title bar. */
+:root {
+  --appbar-h: 3.5rem;
+}
+:root[data-desktop] {
+  --appbar-h: 3rem;
+}
+
+/* Only in the desktop app (<html data-desktop>, set before the first paint): back and forward. */
+.desktop-only {
+  display: none;
+}
+:root[data-desktop] .desktop-only {
+  display: flex;
+}
+:root[data-desktop] .app-search {
+  height: 2.25rem;
+}
+
+/* macOS and Windows draw no title bar of their own (electron/main.ts), so the top
+   bar is the title bar: its empty parts move the window (double-click zooms it),
+   and everything you can click stays clickable. On the Setup screen, which has no
+   top bar, a strip along the top of the window does the same. Linux keeps its own
+   title bar. */
+:root:is([data-desktop="darwin"], [data-desktop="win32"]) {
+  .app-titlebar,
+  body::before {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: var(--appbar-h);
+    pointer-events: none;
+  }
+  /* .no-drag: a dialog's backdrop, which closes it on a click. */
+  :is(button, a, input, select, textarea, label, summary, [role="button"], [role="dialog"], [role="menu"], [role="listbox"], [tabindex], .no-drag) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+}
+
+/* Room for the window's buttons: macOS's on the left (gone in full screen), Windows' on
+   the right (the overlay's width, from the Window Controls Overlay variables). */
+:root[data-desktop="darwin"]:not([data-full-screen]) .app-titlebar {
+  padding-left: 92px;
+}
+:root[data-desktop="win32"] .app-titlebar {
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + 0.25rem);
+}
+
 /* ---- Ports tree ---- */
 
 /*

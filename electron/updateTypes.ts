@@ -41,10 +41,20 @@ export type DesktopPage = "preferences";
 /** What the preload script exposes on `window.workbench` in the desktop app. */
 export interface WorkbenchDesktop {
   version: string;
+  /**
+   * The computer's OS. The page's head script copies it to <html data-desktop>
+   * before the first paint, which is how the top bar becomes the window's
+   * title bar (globals.css). Absent in the browser preview of updates.
+   */
+  platform?: "darwin" | "win32" | "linux";
   getUpdate(): Promise<UpdateStatus>;
   onUpdate(listener: (status: UpdateStatus) => void): () => void;
   installUpdate(): Promise<void>;
   checkForUpdates(): Promise<void>;
   /** The app's menus (and the menu-bar icon) asking the page to show one of its pages. */
   onOpenPage(listener: (page: DesktopPage) => void): () => void;
+  /** The top bar's colors, for the window buttons drawn over it on Windows (ignored elsewhere). */
+  setTitleBarColors?(colors: { background: string; foreground: string }): void;
+  /** Windows: opens the app's menus (File, Edit, View, Go) under the top bar's menu button. */
+  showAppMenu?(): void;
 }

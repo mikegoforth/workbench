@@ -8,6 +8,7 @@ import {
   nativeTheme,
   session,
   shell,
+  screen,
   Tray,
   utilityProcess,
   type MenuItemConstructorOptions,
@@ -24,6 +25,7 @@ import { BackupError, backupFileName, createBackup, MAX_BACKUP_BYTES, parseBacku
 import { compareVersions, RELEASES } from "../src/lib/releaseNotes";
 import { loginShellPath } from "./shellPath";
 import { trayMenu, trayShowsUpdate, trayTooltip, type TrayAction, type TrayItem } from "./trayMenu";
+import { windowPlacement, type SavedWindow } from "./windowState";
 import type { DesktopPage, UpdateStatus } from "./updateTypes";
 
 /**
@@ -275,19 +277,84 @@ function secureSession(appOrigin: string) {
   });
 }
 
-/** Opens the window at `route` (an address in the app, like "/?view=preferences"). */
+// ---- The window's frame ----
+
+/** The page's top bar in the desktop app (--appbar-h in globals.css), which is also the title bar. */
+const TITLE_BAR_HEIGHT = 48;
+const WINDOW_SIZES = { width: 1440, height: 920, minWidth: 820, minHeight: 560 };
+const dark = () => nativeTheme.shouldUseDarkColors;
+
+/**
+ * macOS and Windows hide the system title bar and draw the window buttons over
+ * the page's top bar, as most desktop apps do: the macOS buttons centered at its
+ * left, Windows' (in the bar's colors, which the page keeps in step with the
+ * theme) at its right. Linux keeps its own title bar: window managers differ too
+ * much there.
+ */
+function titleBarOptions(): Electron.BrowserWindowConstructorOptions {
+  if (process.platform === "darwin") {
+    return { titleBarStyle: "hidden", trafficLightPosition: { x: 18, y: Math.round((TITLE_BAR_HEIGHT - 14) / 2) } };
+  }
+  if (process.platform === "win32") {
+    return {
+      titleBarStyle: "hidden",
+      titleBarOverlay: { color: dark() ? "#18181a" : "#f7f7f8", symbolColor: dark() ? "#e6e6ea" : "#1d1d20", height: TITLE_BAR_HEIGHT - 1 },
+    };
+  }
+  return {};
+}
+
+const windowStateFile = () => path.join(app.getPath("userData"), "window-state.json");
+
+function readWindowState(): unknown {
+  try {
+    return JSON.parse(fs.readFileSync(windowStateFile(), "utf-8"));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The window's size and place (its size before maximizing or full screen), for next launch. */
+function saveWindowState(window: BrowserWindow) {
+  const state: SavedWindow = { bounds: window.getNormalBounds(), maximized: window.isMaximized() };
+  try {
+    fs.writeFileSync(windowStateFile(), JSON.stringify(state));
+  } catch (error) {
+    log(`couldn't save the window's size: ${(error as Error).message}`);
+  }
+}
+
+function goBack() {
+  const history = win?.webContents.navigationHistory;
+  if (history?.canGoBack()) history.goBack();
+}
+
+function goForward() {
+  const history = win?.webContents.navigationHistory;
+  if (history?.canGoForward()) history.goForward();
+}
+
+/** Opens the window at `route` (an address in the app, like "/?view=preferences"), where it last was. */
 function createWindow(route = "/") {
   if (!origin) return;
   const appOrigin = origin;
-  win = new BrowserWindow({
-    width: 1440,
-    height: 920,
-    minWidth: 820,
-    minHeight: 560,
+  const place = windowPlacement(
+    readWindowState(),
+    [screen.getPrimaryDisplay(), ...screen.getAllDisplays()].map((d) => d.workArea),
+    WINDOW_SIZES
+  );
+  const window = new BrowserWindow({
+    x: place.x,
+    y: place.y,
+    width: place.width,
+    height: place.height,
+    minWidth: WINDOW_SIZES.minWidth,
+    minHeight: WINDOW_SIZES.minHeight,
     title: "Workbench",
     show: false,
     // The page's --bg, so the window doesn't flash white before it paints.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1b1d" : "#f7f7f8",
+    backgroundColor: dark() ? "#1b1b1d" : "#f7f7f8",
+    ...titleBarOptions(),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -295,24 +362,67 @@ function createWindow(route = "/") {
       nodeIntegration: false,
     },
   });
-  win.once("ready-to-show", () => win?.show());
-  win.webContents.on("did-finish-load", () => log("window loaded"));
+  win = window;
+  if (place.maximized) window.maximize();
+  window.once("ready-to-show", () => window.show());
+  window.webContents.on("did-finish-load", () => {
+    log("window loaded");
+    window.webContents.send("window:full-screen", window.isFullScreen());
+  });
   // GitHub, CI and PR links open in the default browser, never inside the app.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  window.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url);
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (event, url) => {
+  window.webContents.on("will-navigate", (event, url) => {
     if (new URL(url).origin !== appOrigin) {
       event.preventDefault();
       openExternal(url);
     }
   });
-  win.on("closed", () => {
-    win = null;
+  // The macOS window buttons disappear in full screen; the page gives their space back.
+  window.on("enter-full-screen", () => window.webContents.send("window:full-screen", true));
+  window.on("leave-full-screen", () => window.webContents.send("window:full-screen", false));
+  // A three-finger swipe (macOS) goes back or forward, as in a browser.
+  window.on("swipe", (_event, direction) => {
+    if (direction === "right") goBack();
+    else if (direction === "left") goForward();
   });
-  win.loadURL(new URL(route, appOrigin).href);
+  // Saved as it moves too, so a crash or a forced quit doesn't lose it.
+  let saveTimer: NodeJS.Timeout | undefined;
+  const saveSoon = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveWindowState(window), 500);
+  };
+  window.on("resize", saveSoon);
+  window.on("move", saveSoon);
+  window.on("maximize", saveSoon);
+  window.on("unmaximize", saveSoon);
+  window.on("close", () => {
+    clearTimeout(saveTimer);
+    saveWindowState(window);
+  });
+  window.on("closed", () => {
+    if (win === window) win = null;
+  });
+  window.loadURL(new URL(route, appOrigin).href);
 }
+
+// Windows: keep the window buttons in the top bar's colors (useTitleBarColors in AppBar.tsx).
+const CSS_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i;
+ipcMain.on("window:title-bar-colors", (event, colors: { background?: unknown; foreground?: unknown }) => {
+  if (process.platform !== "win32" || !win || event.sender !== win.webContents) return;
+  const { background, foreground } = colors ?? {};
+  if (typeof background !== "string" || typeof foreground !== "string" || !CSS_COLOR.test(background) || !CSS_COLOR.test(foreground)) return;
+  win.setTitleBarOverlay({ color: background, symbolColor: foreground, height: TITLE_BAR_HEIGHT - 1 });
+});
+
+// Windows: the menus (File, Edit, View, Go), from the top bar's menu button, since a window
+// without a system title bar has no menu bar.
+ipcMain.on("window:app-menu", (event) => {
+  if (process.platform !== "win32" || !win || event.sender !== win.webContents) return;
+  Menu.getApplicationMenu()?.popup({ window: win, x: 8, y: TITLE_BAR_HEIGHT });
+});
 
 /** Brings the window forward, opening it at `route` if it was closed (macOS keeps running without one). */
 function showWindow(route = "/") {
@@ -692,12 +802,20 @@ function buildMenu() {
     { label: "Back Up Settings and Todos…", click: () => void backUp() },
     { label: "Restore from Backup…", click: () => void restore() },
   ];
+  const goMenu: MenuItemConstructorOptions = {
+    label: "&Go",
+    submenu: [
+      { label: "Back", accelerator: process.platform === "darwin" ? "Cmd+[" : "Alt+Left", click: goBack },
+      { label: "Forward", accelerator: process.platform === "darwin" ? "Cmd+]" : "Alt+Right", click: goForward },
+    ],
+  };
   // Linux and Windows: a window menu bar instead of the macOS app menu.
   if (process.platform !== "darwin") {
     return Menu.buildFromTemplate([
       { label: "&File", submenu: [...settingsItems, { type: "separator" }, checkForUpdatesItem, { type: "separator" }, { role: "quit" }] },
       { role: "editMenu" },
       { role: "viewMenu" },
+      goMenu,
       { label: "&Help", submenu: [{ role: "about" }] },
     ]);
   }
@@ -721,6 +839,7 @@ function buildMenu() {
     },
     { role: "editMenu" },
     { role: "viewMenu" },
+    goMenu,
     { role: "windowMenu" },
   ]);
 }
