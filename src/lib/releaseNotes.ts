@@ -22,6 +22,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.1.0",
+    changes: [
+      {
+        kind: "changed",
+        text: "Node.js is optional on macOS and Linux: Workbench opens without it, and only JavaScript projects need it. A project's page says when Node is missing, or isn't the version the project asks for in .nvmrc, .node-version or package.json's engines.",
+      },
+    ],
+  },
+  {
     version: "1.0.0",
     date: "2026-11-28",
     summary:

@@ -11,7 +11,7 @@ Setup's first step checks these and links to downloads for anything missing ([sr
 | Tool | Needed for | Minimum | Required |
 | --- | --- | --- | --- |
 | macOS, Windows or Linux | Running the app | macOS 13 (Ventura), Electron 45's minimum. Windows 10 or 11, x64 (ARM through emulation). Linux: x64 or arm64 desktop; checked on Ubuntu 24.04 and Debian 12 | Yes |
-| Node.js | Installing dependencies and running projects' dev servers. Also running Workbench from source (`npm run dev`) | 22.12 (`MIN_NODE` in `requirements.ts`, `engines` in `package.json`). Node 20 is end-of-life | Yes |
+| Node.js | Installing JavaScript projects' dependencies and starting them; each project's page checks it against the project's `.nvmrc`, `.node-version` or `engines.node` ([checks.ts](src/lib/checks.ts)). On Windows, starting every project (the launcher in [devenv.ts](src/lib/devenv.ts)). Also running Workbench from source (`npm run dev`). The desktop app's own server doesn't use it | 22.12 (`MIN_NODE` in `requirements.ts`, `engines` in `package.json`). Node 20 is end-of-life | Windows only; optional on macOS and Linux |
 | Docker: Desktop or OrbStack on macOS; Engine or Docker Desktop on Linux; Docker Desktop on Windows | Projects with a compose file | Any | Yes |
 | Git | Reading every project's branch, changes and history | Any recent | Yes |
 | GitHub CLI (`gh`), signed in | CI status, pull requests, review requests | Any | Optional |
@@ -26,13 +26,13 @@ These ship to users. A vulnerability in one of them means shipping a new build.
 
 | Component | Version | Notes |
 | --- | --- | --- |
-| Electron | 45.2.3 | Runs the window and the server |
-| ↳ Chromium | 156.0.8078.80 | Bundled by Electron. Browser security fixes arrive only through Electron releases |
-| ↳ Node.js | 24.22.2 | Bundled by Electron. **The app's server runs on this, not on the system's Node.** Updating Node on the computer does not patch the app |
+| Electron | 45.4.1 | Runs the window and the server |
+| ↳ Chromium | 156.0.8078.100 | Bundled by Electron. Browser security fixes arrive only through Electron releases |
+| ↳ Node.js | 24.22.3 | Bundled by Electron. **The app's server runs on this, not on the system's Node.** Updating Node on the computer does not patch the app |
 | electron-updater | 6.8.11 | Inlined into `dist-electron/main.cjs` by esbuild. It's a devDependency, so `npm audit --omit=dev` skips it. Always run the full `npm audit` |
-| Next.js | 16.4.5 | The server (`Contents/Resources/server`) |
-| React, React DOM | 19.3.0 | |
-| simple-git | 4.0.2 | Compiled into the server build |
+| Next.js | 16.4.6 | The server (`Contents/Resources/server`) |
+| React, React DOM | 19.3.1 | |
+| simple-git | 4.1.0 | Compiled into the server build |
 | react-markdown, remark-gfm | 10.1.0, 4.0.1 | Compiled into the page build (README tab) |
 | lucide-react | 1.61.0 | Icons, compiled into the page build |
 | styled-jsx, semver, detect-libc, @swc/helpers, client-only | 5.1.6, 6.3.2, 2.1.2, 0.5.23, 0.0.1 | Pulled in by Next.js |

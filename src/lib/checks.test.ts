@@ -207,7 +207,63 @@ describe("node", () => {
   it("warns when Node isn't on PATH", async () => {
     nodeVersion(null);
     write({ ".nvmrc": "v22" });
-    expect(await check("node")).toEqual({ id: "node", level: "warn", title: "Node isn't on PATH", detail: ".nvmrc asks for 22." });
+    expect(await check("node")).toEqual({
+      id: "node",
+      level: "warn",
+      title: "Node isn't on PATH",
+      detail: ".nvmrc asks for 22. Install Node.js to install this project's dependencies and start it.",
+    });
+  });
+
+  it("warns about a missing Node for any project with a package.json, since Setup no longer insists on it", async () => {
+    nodeVersion(null);
+    write({ "package.json": "{}" });
+    expect(await check("node")).toEqual({
+      id: "node",
+      level: "warn",
+      title: "Node isn't on PATH",
+      detail: "Install Node.js to install this project's dependencies and start it.",
+    });
+  });
+
+  it("says nothing when the project doesn't ask for a version and Node is there", async () => {
+    write({ "package.json": JSON.stringify({ name: "app" }) });
+    expect(await check("node")).toBeUndefined();
+  });
+
+  it.each([
+    [">=22.12", "v22.12.0\n", { level: "ok", title: "Node 22.12.0 matches package.json's engines (>=22.12)" }],
+    ["^20.19.0 || >=22.12.0", "v20.19.4\n", { level: "ok", title: "Node 20.19.4 matches package.json's engines (^20.19.0 || >=22.12.0)" }],
+    [
+      ">=22.12",
+      "v20.19.4\n",
+      { level: "warn", title: "package.json's engines want Node >=22.12", detail: "Start will use Node 20.19.4, the version on PATH." },
+    ],
+    [
+      "lts",
+      "v22.12.0\n",
+      { level: "info", title: 'package.json\'s engines ask for Node "lts"', detail: "Can't check this range here. Start will use Node 22.12.0." },
+    ],
+  ])("checks package.json's engines.node %j against Node %j", async (range, installed, expected) => {
+    nodeVersion(installed);
+    write({ "package.json": JSON.stringify({ engines: { node: range } }) });
+    expect(await check("node")).toEqual({ id: "node", ...expected });
+  });
+
+  it("goes by .nvmrc over engines.node", async () => {
+    write({ "package.json": JSON.stringify({ engines: { node: ">=99" } }), ".nvmrc": "22" });
+    expect(await check("node")).toMatchObject({ level: "ok", title: "Node 22.12.0 matches .nvmrc (22)" });
+  });
+
+  it("names engines.node when Node is missing", async () => {
+    nodeVersion(null);
+    write({ "package.json": JSON.stringify({ engines: { node: ">=22.12" } }) });
+    expect(await check("node")).toMatchObject({ detail: "package.json's engines ask for >=22.12. Install Node.js to install this project's dependencies and start it." });
+  });
+
+  it("ignores an unreadable package.json's engines", async () => {
+    write({ "package.json": "{ not json" });
+    expect(await check("node")).toBeUndefined();
   });
 
   it("looks up Node only once", async () => {

@@ -10,7 +10,7 @@ A Mac with **macOS 13 (Ventura) or later**, a PC with **Windows 10 or 11**, or a
 
 | Tool | What Workbench uses it for | |
 | --- | --- | --- |
-| [Node.js](https://nodejs.org/en/download) 22.12 or later | Installing your projects' dependencies and running their dev servers | Required |
+| [Node.js](https://nodejs.org/en/download) 22.12 or later | Installing JavaScript projects' dependencies and starting them. On Windows, Workbench also starts every project with it | Required on Windows; optional on macOS and Linux |
 | Docker: [Docker Desktop](https://www.docker.com/products/docker-desktop/) or [OrbStack](https://orbstack.dev) on macOS; [Docker Engine](https://docs.docker.com/engine/install/) or Docker Desktop on Linux; [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) on Windows | Projects with a compose file | Required |
 | [Git](https://git-scm.com/downloads) | Branches, changes and history for every project | Required |
 | [GitHub CLI](https://cli.github.com), signed in | CI status, pull requests and review requests | Optional |

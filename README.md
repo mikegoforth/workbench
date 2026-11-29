@@ -110,7 +110,8 @@ Workbench is a desktop app for macOS, Windows and Linux.
 ### Prerequisites
 
 - **macOS 13 or later**, **Windows 10 or 11**, or **64-bit Linux**
-- [Node.js](https://nodejs.org/en/download) 22.12 or later, [Git](https://git-scm.com/downloads), and Docker ([Docker Desktop](https://www.docker.com/products/docker-desktop/), [OrbStack](https://orbstack.dev) or [Docker Engine](https://docs.docker.com/engine/install/))
+- [Git](https://git-scm.com/downloads) and Docker ([Docker Desktop](https://www.docker.com/products/docker-desktop/), [OrbStack](https://orbstack.dev) or [Docker Engine](https://docs.docker.com/engine/install/))
+- [Node.js](https://nodejs.org/en/download) 22.12 or later for JavaScript projects (on Windows, for every project)
 - Optional: the [GitHub CLI](https://cli.github.com), signed in, for CI and pull requests, and an editor such as [VS Code](https://code.visualstudio.com)
 
 Setup checks for each of these on first launch and links to anything that's missing. The full list is in [What you need](docs/install.md#what-you-need).
