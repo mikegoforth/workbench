@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, ExternalLink, LoaderCircle, RefreshCw, ScrollText } from "lucide-react";
+import { CircleCheck, ExternalLink, LoaderCircle, ScrollText } from "lucide-react";
 import { ageShort } from "@/lib/format";
 import { Button, Card, CardHeader, CiBadge, EmptyState, LinkButton, PageBody, ReasonBadge, StatusIcon, TABLE, TD, TextButton, TH, TitleBar, TR } from "./ui";
 import SyncButton from "./SyncButton";
@@ -125,11 +125,6 @@ export default function AttentionView({ ctx, items }: { ctx: Ctx; items: Item[] 
     <>
       <TitleBar
         title="Alerts"
-        actions={
-          <Button variant="ghost" icon={RefreshCw} spin={ctx.scanning} disabled={ctx.scanning} onClick={ctx.actions.rescan}>
-            Refresh
-          </Button>
-        }
       />
       <PageBody className="space-y-6">
         <p className="text-[13.5px] text-fg-2">

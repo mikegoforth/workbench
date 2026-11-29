@@ -33,6 +33,11 @@ function load(): Promise<CleanupSummary> {
   return pending;
 }
 
+/** Start measuring in the background (the app shell calls this soon after the app opens), so Cleanup and the tile open with numbers. */
+export function prefetchCleanupSummary() {
+  if (!kept && !pending) load().catch(() => {});
+}
+
 export function useCleanupSummary(): { data: CleanupSummary | null; error: string | null } {
   const [state, setState] = useState<{ data: CleanupSummary | null; error: string | null }>(() => ({ data: kept?.data ?? null, error: null }));
   useEffect(() => {

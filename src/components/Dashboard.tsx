@@ -29,9 +29,12 @@ import ProjectsView from "./ProjectsView";
 import PortsView from "./PortsView";
 import SideNav from "./SideNav";
 import StatusBar from "./StatusBar";
+import { refreshPage } from "./useRefresh";
+import { prefetchCleanupSummary } from "./useCleanupSummary";
 import CleanupView from "./CleanupView";
 import ArchivedView from "./ArchivedView";
 import { ContextMenuHost } from "./contextMenu";
+import { ArchiveHost } from "./ArchiveProject";
 import TodosView from "./TodosView";
 import { usePreferences } from "./usePreferences";
 
@@ -134,6 +137,8 @@ export default function Dashboard() {
   }, []);
   const [query, setQuery] = useState("");
   const [chips, setChips] = useState<Set<ChipId>>(new Set());
+  // The Projects page's Author filter (an authorKey), or anyone.
+  const [author, setAuthor] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>({ key: "status", dir: "asc" });
   const [focusName, setFocusName] = useState<string | null>(null);
   const [picker, setPicker] = useState<"search" | null>(null);
@@ -342,7 +347,7 @@ export default function Dashboard() {
   }, [items]);
 
   const listHidden = route.view === "hidden";
-  const rows = useMemo(() => queryRows(items, listHidden, query, chips, sort), [items, listHidden, query, chips, sort]);
+  const rows = useMemo(() => queryRows(items, listHidden, query, chips, sort, author), [items, listHidden, query, chips, sort, author]);
 
   // The order j / k walks: whatever list the current page shows.
   const navOrder =
@@ -413,7 +418,7 @@ export default function Dashboard() {
   useEffect(() => window.workbench?.onOpenPage((page) => openPage(page)), []);
   const runCommand = useEffectEvent((command: DesktopCommand) => {
     if (command === "search") setPicker("search");
-    else if (command === "rescan") rescan();
+    else if (command === "rescan") refreshAll();
   });
   useEffect(() => window.workbench?.onCommand?.((command) => runCommand(command)), []);
   // The menu-bar menu opens a running project here.
@@ -609,6 +614,11 @@ export default function Dashboard() {
     }
   };
   const rescan = () => scan(false);
+  /** The top bar's refresh (and Cmd+R): every project, then the page on screen. */
+  const refreshAll = () => {
+    rescan();
+    refreshPage();
+  };
 
   // Rescan on the interval chosen in Preferences (manual only by default),
   // while the window is visible and no scan is already running.
@@ -689,6 +699,14 @@ export default function Dashboard() {
   const initialLoad = (loading && projects.length === 0) || !requirements || setupCompletedAt === undefined;
   // Until the first scan finishes, counts would read 0: show them as unknown instead.
   const firstScan = loading && !scannedAt;
+  // Cleanup's numbers take a while to measure the first time: start soon after the app opens,
+  // on whatever page, so Cleanup (and the Dashboard's tile) open with them ready.
+  const scanned = scannedAt !== null;
+  useEffect(() => {
+    if (!scanned) return;
+    const timer = setTimeout(prefetchCleanupSummary, 4000);
+    return () => clearTimeout(timer);
+  }, [scanned]);
   // The Dock icon and the menu-bar menu show the Alerts count, like the sidebar's badge.
   const alertCount = derived.counts.attention;
   useEffect(() => {
@@ -835,6 +853,8 @@ export default function Dashboard() {
             onQuery={setQuery}
             chips={chips}
             onChip={onChip}
+            author={author}
+            onAuthor={setAuthor}
             sort={sort}
             onSort={onSort}
             focusName={focusName}
@@ -880,7 +900,7 @@ export default function Dashboard() {
         onSearch={() => setPicker("search")}
         scannedAt={scannedAt}
         scanning={loading}
-        onRescan={rescan}
+        onRescan={refreshAll}
         view={route.view}
         hiddenCount={firstScan ? undefined : derived.counts.hidden}
         setupIssues={setupIssues}
@@ -919,7 +939,7 @@ export default function Dashboard() {
           {docker && (docker.state === "stopped" || docker.state === "error") && !dockerDismissed && !(route.view === "containers" && !route.project) && (
             <DockerNotice docker={docker} starting={dockerStarting} onStart={startDocker} onDismiss={() => setDockerDismissed(true)} />
           )}
-          <main key={route.project ?? route.view} className={`min-h-0 flex-1 overflow-y-auto ${!route.project && (route.view === "dashboard" || route.view === "ports") ? "dash-texture" : ""}`}>
+          <main key={route.project ?? route.view} className={`min-h-0 flex-1 overflow-y-auto ${!route.project && (route.view === "dashboard" || route.view === "ports" || route.view === "archived" || route.view === "cleanup") ? "dash-texture" : ""}`}>
             {content}
           </main>
         </div>
@@ -934,6 +954,7 @@ export default function Dashboard() {
       )}
       <StatusBar />
       <ContextMenuHost />
+      <ArchiveHost ctx={ctx} />
       {picker && (
         <ProjectPicker
           title="Go to"

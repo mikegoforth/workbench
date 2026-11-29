@@ -244,9 +244,6 @@ export default function PullRequestsView({ ctx, prs, onRefresh }: { ctx: Ctx; pr
         title="Pull requests"
         actions={
           <>
-            <Button variant="ghost" icon={RefreshCw} spin={loading} disabled={loading} onClick={onRefresh}>
-              Refresh
-            </Button>
             <LinkButton variant="ghost" icon={ExternalLink} href="https://github.com/pulls">
               Open on GitHub
             </LinkButton>

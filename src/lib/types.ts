@@ -8,6 +8,8 @@ export interface ProjectInfo {
   lastCommitMessage?: string;
   lastCommitDate?: string;
   lastCommitAuthor?: string;
+  /** Who has committed lately (the last 1000 commits on its branch), most commits first. */
+  authors?: CommitAuthor[];
   uncommittedChanges?: number;
   untrackedFiles?: number;
   aheadBehind?: { ahead: number; behind: number };
@@ -725,6 +727,9 @@ export interface CleanupDocker {
   buildCache: { bytes: number; entries: number };
   /** Docker answered but its disk report failed. */
   error?: string;
+  /** When it was read, and whether a newer read is under way (lib/cleanupCache.ts). */
+  measuredAt?: string;
+  refreshing?: boolean;
 }
 
 export interface CleanupBranch {
@@ -751,6 +756,8 @@ export interface CleanupGitProject {
 
 export interface CleanupGit {
   projects: CleanupGitProject[];
+  measuredAt?: string;
+  refreshing?: boolean;
 }
 
 /** A folder a project can make again: dependencies, build output, caches. */
@@ -768,6 +775,7 @@ export interface CleanupFolder {
 export interface CleanupDisk {
   folders: CleanupFolder[];
   measuredAt: string;
+  refreshing?: boolean;
 }
 
 export type CleanupSection = "docker" | "git" | "disk" | "archived" | "summary";
@@ -806,4 +814,16 @@ export interface CleanupSummary {
   /** Merged and remote-deleted branches, and stashes. */
   gitItems: number;
   archives: number;
+  /** When the oldest of its parts was read, and whether newer reads are under way. */
+  measuredAt?: string;
+  refreshing?: boolean;
+}
+
+/** Someone who committed to a project (recent history on its branch, .mailmap applied). */
+export interface CommitAuthor {
+  name: string;
+  email: string;
+  commits: number;
+  /** The repo's own git identity (user.email, else user.name): you. */
+  me?: boolean;
 }

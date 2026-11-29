@@ -2,6 +2,7 @@
 
 import { useState, type MouseEvent } from "react";
 import {
+  Archive,
   ArrowDown,
   ArrowRight,
   ArrowUp,
@@ -16,8 +17,8 @@ import {
   EyeOff,
   FolderGit2,
   FolderOpen,
-  RefreshCw,
   SquareTerminal,
+  UserRound,
   StickyNote,
 } from "lucide-react";
 import { ageShort } from "@/lib/format";
@@ -44,9 +45,10 @@ import {
   type MenuLine,
 } from "./ui";
 import type { Ctx, Item } from "./model";
-import { CHIPS, inList, matchesQuery, type ChipId, type Sort, type SortKey } from "./projectQuery";
+import { authorKey, byAuthor, CHIPS, inList, matchesQuery, type ChipId, type Sort, type SortKey } from "./projectQuery";
 import { useAppLabels, type AppLabels } from "./usePreferences";
 import { copyText, openContextMenu } from "./contextMenu";
+import { askToArchive } from "./ArchiveProject";
 
 /** Row actions shared by every table that lists projects: where to open it, then what to do with it. */
 export function projectMenuItems(
@@ -79,6 +81,7 @@ export function projectMenuItems(
       ? { label: "Unhide", icon: Eye, onSelect: () => a.setHidden([p.name], false) }
       : { label: "Hide", icon: EyeOff, onSelect: () => a.setHidden([p.name], true) }
   );
+  items.push({ label: "Archive…", icon: Archive, onSelect: () => askToArchive(p.name) });
   return items;
 }
 
@@ -116,6 +119,8 @@ export default function ProjectsView({
   sort,
   onSort,
   focusName,
+  author,
+  onAuthor,
 }: {
   ctx: Ctx;
   /** The Hidden projects page instead of Projects. */
@@ -128,6 +133,9 @@ export default function ProjectsView({
   sort: Sort;
   onSort: (key: SortKey) => void;
   focusName: string | null;
+  /** The Author filter: an authorKey, or null for anyone. */
+  author: string | null;
+  onAuthor: (author: string | null) => void;
 }) {
   const { actions: a, overview } = ctx;
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -135,7 +143,25 @@ export default function ProjectsView({
   const apps = useAppLabels();
 
   const total = ctx.items.filter((i) => inList(i, hidden)).length;
-  const base = ctx.items.filter((i) => inList(i, hidden) && matchesQuery(i, query));
+  const base = ctx.items.filter((i) => inList(i, hidden) && matchesQuery(i, query) && byAuthor(i, author));
+  // Everyone who has committed lately to a project in this list (search applies), by how many projects.
+  const authors = (() => {
+    const all = new Map<string, { name: string; projects: number }>();
+    for (const i of ctx.items.filter((i) => inList(i, hidden) && matchesQuery(i, query))) {
+      for (const a of i.project.authors ?? []) {
+        const key = authorKey(a);
+        const entry = all.get(key) ?? { name: a.name, projects: 0 };
+        entry.projects += 1;
+        all.set(key, entry);
+      }
+    }
+    const list = [...all].map(([key, v]) => ({ key, ...v })).sort((a, b) => b.projects - a.projects || a.name.localeCompare(b.name));
+    // Menu items go by label: two people with one name get their email added.
+    const named = new Map<string, number>();
+    for (const a of list) named.set(a.name, (named.get(a.name) ?? 0) + 1);
+    return list.map((a) => ({ ...a, label: `${a.name}${(named.get(a.name) ?? 0) > 1 ? ` <${a.key}>` : ""} · ${a.projects}` }));
+  })();
+  const chosenAuthor = authors.find((a) => a.key === author);
   // Only rows still on screen count as selected.
   const chosen = rows.filter((r) => selected.has(r.project.name)).map((r) => r.project.name);
   const allChosen = rows.length > 0 && chosen.length === rows.length;
@@ -163,9 +189,6 @@ export default function ProjectsView({
         title={hidden ? "Hidden projects" : "Projects"}
         actions={
           <>
-            <Button variant="ghost" icon={RefreshCw} spin={ctx.scanning} disabled={ctx.scanning} onClick={a.rescan}>
-              Refresh
-            </Button>
             <Button variant="ghost" icon={hidden ? Eye : EyeOff} disabled={chosen.length === 0} onClick={bulkHide}>
               {hidden ? "Unhide" : "Hide"}
               {chosen.length > 0 && ` (${chosen.length})`}
@@ -191,6 +214,18 @@ export default function ProjectsView({
                 {c.label}
               </Chip>
             ))}
+            {authors.length > 0 && (
+              <Menu
+                label="Filter by author"
+                icon={UserRound}
+                variant={author ? "primary" : "secondary"}
+                text={chosenAuthor?.name ?? "Author"}
+                items={[
+                  { label: "Anyone", checked: author === null, onSelect: () => onAuthor(null) },
+                  ...authors.map((a) => ({ label: a.label, checked: a.key === author, onSelect: () => onAuthor(a.key) })),
+                ]}
+              />
+            )}
           </FilterBar>
           <div className="relative overflow-x-auto">
             <table className={TABLE}>

@@ -924,12 +924,12 @@ function buildMenu() {
       { label: "Archived", click: () => openPage("archived") },
     ],
   };
-  // The standard View menu, with Cmd+R refreshing every project (the top bar's refresh
-  // button) rather than reloading the page, which moves to Shift+Cmd+R.
+  // The standard View menu, with Cmd+R refreshing every project and the page on screen (the
+  // top bar's refresh button) rather than reloading the window, which moves to Shift+Cmd+R.
   const viewMenu: MenuItemConstructorOptions = {
     label: "&View",
     submenu: [
-      { label: "Refresh Every Project", accelerator: "CmdOrCtrl+R", click: () => sendCommand("rescan") },
+      { label: "Refresh", accelerator: "CmdOrCtrl+R", click: () => sendCommand("rescan") },
       { label: "Reload Window", accelerator: "Shift+CmdOrCtrl+R", click: () => win?.webContents.reload() },
       { role: "toggleDevTools" },
       { type: "separator" },

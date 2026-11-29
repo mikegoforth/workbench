@@ -16,7 +16,6 @@ import {
   Layers,
   LoaderCircle,
   Package,
-  RefreshCw,
   Trash2,
   TriangleAlert,
   X,
@@ -30,6 +29,7 @@ import { Badge, Button, Card, Chip, Dialog, EmptyState, PageBody, Segmented, TAB
 import type { Ctx } from "./model";
 import { staleProjects } from "./stale";
 import { forgetCleanupSummary } from "./useCleanupSummary";
+import { useRefresh } from "./useRefresh";
 
 /*
  * Cleanup works like a disk cleaner: a scan, a summary, a review, one clean.
@@ -390,16 +390,32 @@ export default function CleanupView({ ctx, recent }: { ctx: Ctx; recent: RecentP
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const top = useRef<HTMLDivElement>(null);
 
+  // The server answers from its last reading at once (measured in the background since the
+  // app opened), renewing an old one meanwhile: while it says so, ask again every few seconds.
+  // The top bar's refresh (reload > 0) waits for fresh readings instead.
   useEffect(() => {
-    const load = <T,>(section: string, set: Dispatch<SetStateAction<Loaded<T>>>) =>
-      getJSON<T>(`/api/cleanup?section=${section}${section === "disk" && reload > 0 ? "&fresh=1" : ""}`).then(
-        (data) => set({ data, error: null, loading: false }),
-        (e: Error) => set((prev) => ({ data: prev.data, error: e.message, loading: false }))
+    let cancelled = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const load = <T extends object>(section: string, set: Dispatch<SetStateAction<Loaded<T>>>, fresh: boolean, tries = 0) =>
+      getJSON<T>(`/api/cleanup?section=${section}${fresh ? "&fresh=1" : ""}`).then(
+        (data) => {
+          if (cancelled) return;
+          set({ data, error: null, loading: false });
+          if ((data as { refreshing?: boolean }).refreshing && tries < 40) timers.push(setTimeout(() => load(section, set, false, tries + 1), 3000));
+        },
+        (e: Error) => {
+          if (!cancelled) set((prev) => ({ data: prev.data, error: e.message, loading: false }));
+        }
       );
-    load("docker", setDocker);
-    load("git", setGit);
-    load("disk", setDisk);
-    load("archived", setArchives);
+    const fresh = reload > 0;
+    load("docker", setDocker, fresh);
+    load("git", setGit, fresh);
+    load("disk", setDisk, fresh);
+    load<ArchiveList>("archived", setArchives, false);
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+    };
   }, [reload]);
 
   // A new view or category starts at the top of the page.
@@ -419,6 +435,8 @@ export default function CleanupView({ ctx, recent }: { ctx: Ctx; recent: RecentP
     setReload((n) => n + 1);
     forgetCleanupSummary();
   };
+  // The top bar's refresh scans again, measuring the project folders afresh.
+  useRefresh(scanAgain);
   const setKeys = (keys: string[], on: boolean) =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -816,18 +834,20 @@ export default function CleanupView({ ctx, recent }: { ctx: Ctx; recent: RecentP
     setPlan(null);
   };
 
+  // How fresh the numbers are: when the oldest reading was taken, or that newer ones are coming.
+  const readings = [docker.data, git.data, disk.data];
+  const updating = readings.some((r) => r?.refreshing);
+  const oldest = readings.every((r) => r?.measuredAt) ? readings.map((r) => r!.measuredAt!).sort()[0] : null;
+  const freshness = updating ? "Updating…" : oldest && !scanning ? `Measured ${timeAgo(oldest)}` : null;
+
   // ---- Views ----
   const titleBar = (
     <TitleBar
       title={mode === "review" ? "Review and clean up" : "Cleanup"}
+      status={freshness && <span className="text-[13px] text-fg-3">{freshness}</span>}
       onBack={mode === "review" ? () => setMode("overview") : undefined}
       backLabel="Back to the overview"
       subtitle={mode === "review" ? "Tick what to remove in each category; the bar at the bottom adds it all up." : "Docker leftovers, project folders you can rebuild, old branches and stashes, and projects that have gone quiet"}
-      actions={
-        <Button variant="ghost" icon={RefreshCw} spin={scanning} disabled={scanning} onClick={scanAgain}>
-          Scan again
-        </Button>
-      }
     />
   );
 

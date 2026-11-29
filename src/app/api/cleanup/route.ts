@@ -7,14 +7,18 @@ import { allProjectFolders, forgetFolders, removeFolders } from "@/lib/cleanupDi
 import { runningProjects } from "@/lib/devenv";
 import { listPorts } from "@/lib/ports";
 import { ArchiveError, archiveDir, archiveProject, deleteArchive, listArchives, restoreProject } from "@/lib/archive";
-import type { ArchiveList, CleanupDisk, CleanupGit, CleanupResult, CleanupSection, CleanupSummary } from "@/lib/types";
+import type { ArchiveList, CleanupDisk, CleanupDocker, CleanupGit, CleanupResult, CleanupSection, CleanupSummary } from "@/lib/types";
+import { cachedRead, markStale, storeRead, type CachedSection } from "@/lib/cleanupCache";
 
 // The Cleanup page: leftovers that take space or clutter, by section.
 //
 // GET /api/cleanup?section=docker — stopped containers, unused images and volumes, build cache
 // GET /api/cleanup?section=git — merged and gone branches, and stashes, per project
 // GET /api/cleanup?section=disk[&fresh=1] — dependency, build and cache folders, measured
-//   (each project's measurement is kept a few minutes; fresh=1 measures again)
+//
+// docker, git and disk answer at once from what was last read (lib/cleanupCache.ts),
+// renewing it in the background when it's old, with measuredAt and refreshing saying
+// so; the first read, or fresh=1, waits for a new one (disk measured again).
 // GET /api/cleanup?section=archived — projects archived into .archived/ in the projects folder
 // GET /api/cleanup?section=summary — the totals the Dashboard's tile shows
 //
@@ -35,20 +39,33 @@ const MAX_ITEMS = 500;
 
 const projects = () => listProjects().projects.map((p) => ({ name: p.name, dir: p.dir }));
 
-async function read(section: CleanupSection, fresh = false) {
+/** Reads a section now. `remeasure`: measure project folders again rather than use the few-minute measurements. */
+async function readNow(section: CachedSection, remeasure: boolean): Promise<CleanupDocker | CleanupGit | CleanupDisk> {
   if (section === "docker") return dockerLeftovers();
   if (section === "git") return { projects: await allGitLeftovers(projects()) } satisfies CleanupGit;
+  return { folders: await allProjectFolders(projects(), remeasure), measuredAt: new Date().toISOString() } satisfies CleanupDisk;
+}
+
+const CACHED: CachedSection[] = ["docker", "git", "disk"];
+const isCached = (s: CleanupSection): s is CachedSection => (CACHED as string[]).includes(s);
+
+/** A section as the page gets it: the kept answer (read now if there's none, or if `fresh`), with when it was read. */
+async function read(section: CleanupSection, fresh = false) {
   if (section === "archived") return { archives: listArchives(), dir: tildify(archiveDir()) } satisfies ArchiveList;
   if (section === "summary") return summary();
-  return { folders: await allProjectFolders(projects(), fresh), measuredAt: new Date().toISOString() } satisfies CleanupDisk;
+  const { data, at, refreshing } = await cachedRead(section as CachedSection, (remeasure) => readNow(section as CachedSection, remeasure), { fresh });
+  return { ...data, measuredAt: new Date(at).toISOString(), refreshing };
 }
 
 const bytes = (xs: { bytes: number }[]) => xs.reduce((n, x) => n + x.bytes, 0);
 
 /** The Cleanup page's totals: the same reads, added up. Folder sizes come from the few-minute cache when they can. */
 async function summary(): Promise<CleanupSummary> {
-  const list = projects();
-  const [docker, folders, git] = await Promise.all([dockerLeftovers(), allProjectFolders(list), allGitLeftovers(list)]);
+  const kept = (s: CachedSection) => cachedRead(s, (remeasure) => readNow(s, remeasure));
+  const [d, f, g] = await Promise.all([kept("docker"), kept("disk"), kept("git")]);
+  const docker = d.data as CleanupDocker;
+  const folders = (f.data as CleanupDisk).folders;
+  const git = (g.data as CleanupGit).projects;
   const dockerBytes = docker.docker.state === "running" && !docker.error ? bytes(docker.images) + bytes(docker.volumes) + bytes(docker.containers) + docker.buildCache.bytes : null;
   const folderBytes = bytes(folders);
   return {
@@ -57,6 +74,8 @@ async function summary(): Promise<CleanupSummary> {
     folders: folderBytes,
     gitItems: git.reduce((n, p) => n + p.branches.length + p.stashes.length, 0),
     archives: listArchives().length,
+    measuredAt: new Date(Math.min(d.at, f.at, g.at)).toISOString(),
+    refreshing: d.refreshing || f.refreshing || g.refreshing,
   };
 }
 
@@ -172,7 +191,11 @@ export async function POST(request: NextRequest) {
       return bad('section must be "docker", "git", "disk", "archive", "restore" or "archived"');
     }
     const after: CleanupSection = section === "archive" || section === "restore" ? "archived" : section;
-    return NextResponse.json({ result, data: await read(after) });
+    // What a removal changed is read now, and kept; archiving or restoring a project changes its folders and branches too.
+    if (section === "archive" || section === "restore") markStale("disk", "git");
+    const data = isCached(after) ? await readNow(after, false) : await read(after);
+    if (isCached(after)) storeRead(after, data);
+    return NextResponse.json({ result, data: isCached(after) ? { ...data, measuredAt: new Date().toISOString(), refreshing: false } : data });
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
   }

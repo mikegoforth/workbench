@@ -156,8 +156,8 @@ export default function AppBar({
           spin={scanning}
           onClick={onRescan}
           disabled={scanning}
-          aria-label="Refresh every project"
-          title="Refresh every project"
+          aria-label="Refresh"
+          title="Refresh every project and this page"
         />
         <AccountMenu view={view} hiddenCount={hiddenCount} setupIssues={setupIssues} onGo={onGo} />
       </div>

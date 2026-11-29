@@ -39,6 +39,7 @@ vi.mock("@/lib/archive", async (importOriginal) => ({ ...(await importOriginal<t
 
 import { GET, POST } from "./route";
 import { ArchiveError } from "@/lib/archive";
+import { clearReads } from "@/lib/cleanupCache";
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "workbench-api-cleanup-")));
 const projects = path.join(root, "projects");
@@ -53,6 +54,7 @@ const post = (body: unknown) =>
   });
 
 beforeEach(() => {
+  clearReads();
   for (const fn of Object.values(lib)) fn.mockClear();
   vi.stubEnv("WORKBENCH_PROJECTS_DIR", projects);
   vi.stubEnv("WORKBENCH_DATA_DIR", path.join(root, "data"));
@@ -66,7 +68,7 @@ afterAll(() => {
 describe("GET /api/cleanup", () => {
   it("reads each section", async () => {
     expect(await (await GET(get("?section=docker"))).json()).toMatchObject({ docker: { state: "running" } });
-    expect(await (await GET(get("?section=git"))).json()).toEqual({ projects: [{ project: "alpha", base: "main", branches: [], stashes: [] }] });
+    expect(await (await GET(get("?section=git"))).json()).toMatchObject({ projects: [{ project: "alpha", base: "main", branches: [], stashes: [] }] });
     expect(await (await GET(get("?section=disk"))).json()).toMatchObject({ folders: [{ project: "alpha" }], measuredAt: expect.any(String) });
     expect(await (await GET(get("?section=archived"))).json()).toMatchObject({ archives: [{ file: "old.tar.gz" }], dir: expect.stringMatching(/\.archived$/) });
   });
@@ -80,10 +82,20 @@ describe("GET /api/cleanup", () => {
       buildCache: { bytes: 1000, entries: 3 },
     } as never);
     lib.allGitLeftovers.mockResolvedValueOnce([{ project: "alpha", base: "main", branches: [{}, {}], stashes: [{}] }] as never);
-    expect(await (await GET(get("?section=summary"))).json()).toEqual({ bytes: 1136, docker: 1131, folders: 5, gitItems: 3, archives: 1 });
+    expect(await (await GET(get("?section=summary"))).json()).toEqual({ bytes: 1136, docker: 1131, folders: 5, gitItems: 3, archives: 1, measuredAt: expect.any(String), refreshing: false });
     // Docker down: its share is unknown, not zero.
+    clearReads();
     lib.dockerLeftovers.mockResolvedValueOnce({ docker: { state: "stopped" }, containers: [], images: [], volumes: [], buildCache: { bytes: 0, entries: 0 } } as never);
     expect(await (await GET(get("?section=summary"))).json()).toMatchObject({ bytes: 5, docker: null });
+  });
+
+  it("answers again from what it read, saying when, until asked for a fresh read", async () => {
+    const first = await (await GET(get("?section=git"))).json();
+    expect(first).toMatchObject({ measuredAt: expect.any(String), refreshing: false });
+    await GET(get("?section=git"));
+    expect(lib.allGitLeftovers).toHaveBeenCalledTimes(1);
+    await GET(get("?section=git&fresh=1"));
+    expect(lib.allGitLeftovers).toHaveBeenCalledTimes(2);
   });
 
   it("scans every project folder, measuring again only when asked", async () => {
