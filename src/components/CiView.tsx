@@ -6,7 +6,7 @@ import { ageShort, timeAgo } from "@/lib/format";
 import { openInEditor } from "@/lib/openInEditor";
 import type { CiCheck, CiErrorReason, CiLog, CiStatus, CiTarget } from "@/lib/types";
 import type { Ctx } from "./model";
-import { Button, Card, EmptyState, PageBody, Panel, TextButton, TitleBar } from "./ui";
+import { Button, Card, EmptyState, PageBody, Panel, TextButton } from "./ui";
 import { useAppLabels } from "./usePreferences";
 
 /** While anything is running, how often to ask GitHub again. */
@@ -122,7 +122,8 @@ export default function CiView({
 
   return (
     <>
-      <TitleBar title="Checks" />
+      {/* No page header: what's failing leads. The heading stays for screen readers. */}
+      <h1 className="sr-only">Checks</h1>
       <PageBody>
         <div className="flex max-w-4xl flex-col gap-6">
           {ci.error && ci.data && (

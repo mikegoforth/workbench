@@ -1,6 +1,6 @@
 import type { StripState } from "@/lib/attention";
 import type { Status } from "@/lib/status";
-import type { DockerDaemon, Overview, ProjectInfo } from "@/lib/types";
+import type { DockerDaemon, Overview, ProjectInfo, TodoItem } from "@/lib/types";
 
 /** Pages in the left nav. */
 export type View = "dashboard" | "projects" | "containers" | "ports" | "attention" | "ci" | "pulls" | "activity" | "todos" | "cleanup" | "archived" | "hidden" | "preferences" | "folder" | "setup";
@@ -36,7 +36,7 @@ export const TAB_OF: Record<DetailTarget, DetailTab> = {
 export const VIEW_ALIASES: Partial<Record<View, string[]>> = {
   attention: ["Needs attention"],
   ci: ["CI"],
-  activity: ["Activity"],
+  activity: ["Commits", "Timeline", "History"],
   cleanup: ["Disk space", "Storage", "Prune", "Utilities"],
   archived: ["Archives", "Archived projects", "Restore"],
 };
@@ -49,7 +49,7 @@ export const VIEW_TITLE: Record<View, string> = {
   attention: "Alerts",
   ci: "Checks",
   pulls: "Pull requests",
-  activity: "Commits",
+  activity: "Activity",
   todos: "Todos",
   cleanup: "Cleanup",
   archived: "Archived",
@@ -81,6 +81,8 @@ export interface Actions {
   park: (name: string, fingerprint: string | null) => void;
   setHidden: (names: string[], hidden: boolean) => void;
   toggleTodo: (name: string, todoId: string) => void;
+  /** Replace a project's todos (add, edit, remove, reorder), saved at once. */
+  setTodos: (name: string, todos: TodoItem[]) => void;
   rescan: () => void;
   /** Something started or stopped; re-check what's running. */
   activity: () => void;

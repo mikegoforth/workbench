@@ -30,17 +30,19 @@ async function load() {
   return import("./workLog");
 }
 
-const line = (hash: string, at: string, subject: string) => [hash, at, subject].join("\x1f");
+/** A `git log` line in workLog's format: hash, date, author, email, branch, subject. */
+const line = (hash: string, at: string, subject: string, author = "Me", email = "me@example.com", branch = "main") => [hash, at, author, email, branch, subject].join("\x1f");
 
-/** git answers per repo: its user.email, and its log. */
-function repos(by: Record<string, { email?: string; log: string[] }>) {
+/** git answers per repo: its user.name and user.email, and its log. */
+function repos(by: Record<string, { email?: string; name?: string; log: string[] }>) {
   runGit.mockImplementation(async (_cmd: string, args: string[]) => {
     const name = path.basename(args[1]);
     const repo = by[name];
     if (!repo) throw new Error(`no repo ${name}`);
     if (args[2] === "config") {
-      if (!repo.email) throw Object.assign(new Error("exit 1"), { code: 1 });
-      return { stdout: `${repo.email}\n`, stderr: "" };
+      const value = args[3] === "user.email" ? repo.email : repo.name;
+      if (!value) throw Object.assign(new Error("exit 1"), { code: 1 });
+      return { stdout: `${value}\n`, stderr: "" };
     }
     return { stdout: repo.log.join("\n") + "\n", stderr: "" };
   });
@@ -86,6 +88,35 @@ describe("workLog", () => {
     const log = await workLog({ days: 7, fresh: true });
     expect(log.entries.map((e) => e.project)).toEqual(["web"]);
     expect(runGit.mock.calls.some(([, args]) => path.basename((args as string[])[1]) === "notes")).toBe(false);
+  });
+
+  it("reads everyone's commits when asked, with yours marked and the branch each came from", async () => {
+    const { workLog } = await load();
+    repos({
+      web: {
+        email: "Me@Example.com",
+        log: [line("a2", "2026-11-28T10:00:00Z", "Review fixes", "Sam", "sam@example.com", "feat/login"), line("a1", "2026-11-28T09:00:00Z", "Fix the header")],
+      },
+      api: { name: "Me", log: [line("b1", "2026-11-28T11:00:00Z", "Rate limits", "Me", "other@example.com", "refs/heads/main")] },
+    });
+    const log = await workLog({ days: 7, fresh: true, everyone: true });
+    expect(log.entries.map((e) => [e.hash, e.author, e.mine, e.branch])).toEqual([
+      ["b1", "Me", true, "main"],
+      ["a2", "Sam", false, "feat/login"],
+      ["a1", "Me", true, "main"],
+    ]);
+    // Everyone: no author filter, even where an email is set.
+    const logCalls = runGit.mock.calls.map(([, args]) => args as string[]).filter((a) => a[2] === "log");
+    expect(logCalls.some((a) => a.some((x) => x.startsWith("--author=")))).toBe(false);
+  });
+
+  it("keeps yours and everyone's as separate readings", async () => {
+    const { workLog } = await load();
+    repos({ web: { email: "me@example.com", log: [line("a1", "2026-11-28T09:00:00Z", "Work")] }, api: { log: [] } });
+    await workLog({ days: 7 });
+    await workLog({ days: 7, everyone: true });
+    await workLog({ days: 7 });
+    expect(runGit.mock.calls.filter(([, args]) => (args as string[])[2] === "log" && path.basename((args as string[])[1]) === "web")).toHaveLength(2);
   });
 
   it("keeps a subject that contains the separator, and drops malformed lines", async () => {

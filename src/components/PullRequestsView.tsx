@@ -6,7 +6,7 @@ import { ageShort, timeAgo } from "@/lib/format";
 import { listCount, localProject, matchesFilter, projectsByRepo } from "@/lib/pullRequestRows";
 import type { PullRequestList, PullRequestRow, PullRequests, PullRequestsErrorReason } from "@/lib/types";
 import type { Tone } from "@/lib/status";
-import { Badge, Button, Card, CardHeader, ChecksBadge, EmptyState, FilterBar, LinkButton, PageBody, TABLE, TD, TextButton, TH, TitleBar } from "./ui";
+import { Badge, Button, Card, CardHeader, ChecksBadge, EmptyState, FilterBar, LinkButton, PageBody, TABLE, TD, TextButton, TH } from "./ui";
 import type { Ctx } from "./model";
 
 export interface PullRequestsState {
@@ -240,27 +240,24 @@ export default function PullRequestsView({ ctx, prs, onRefresh }: { ctx: Ctx; pr
 
   return (
     <>
-      <TitleBar
-        title="Pull requests"
-        actions={
-          <>
-            <LinkButton variant="ghost" icon={ExternalLink} href="https://github.com/pulls">
-              Open on GitHub
-            </LinkButton>
-          </>
-        }
-      />
+      {/* No page header: the intro and the lists lead. The heading stays for screen readers. */}
+      <h1 className="sr-only">Pull requests</h1>
       <PageBody className="space-y-6">
-        <p className="text-[13.5px] text-fg-2">
-          Open pull requests across GitHub that are waiting on your review or are yours, from your gh login
-          {data && (
-            <>
-              {" "}
-              (<span className="font-medium text-fg">{data.viewer}</span>), updated {timeAgo(data.fetchedAt)}
-            </>
-          )}
-          .
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="min-w-0 flex-1 text-[13.5px] text-fg-2">
+            Open pull requests across GitHub that are waiting on your review or are yours, from your gh login
+            {data && (
+              <>
+                {" "}
+                (<span className="font-medium text-fg">{data.viewer}</span>), updated {timeAgo(data.fetchedAt)}
+              </>
+            )}
+            .
+          </p>
+          <LinkButton size="sm" variant="ghost" icon={ExternalLink} href="https://github.com/pulls">
+            Open on GitHub
+          </LinkButton>
+        </div>
 
         {data && error && (
           <p role="alert" className="rounded border border-warn-line bg-warn-soft px-5 py-3 text-[13.5px] text-warn">

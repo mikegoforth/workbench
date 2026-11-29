@@ -6,7 +6,7 @@ import { ageShort, formatBytes, plural, timeAgo } from "@/lib/format";
 import type { Tone } from "@/lib/status";
 import type { ContainerGroup, ContainerRow, ContainersList, ContainersUsage, ContainerStackGroup } from "@/lib/types";
 import { DockerNotice, serviceState } from "./Docker";
-import { Badge, Button, Card, EmptyState, PageBody, StatusDot, TextButton, TitleBar } from "./ui";
+import { Badge, Button, Card, EmptyState, PageBody, StatusDot, TextButton } from "./ui";
 import type { Ctx } from "./model";
 import { useRefresh } from "./useRefresh";
 import { copyText, openContextMenu } from "./contextMenu";
@@ -416,18 +416,15 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <TitleBar
-        title="Containers"
-        status={
-          data && daemonUp && all.length > 0 ? (
-            <span className="text-[13px] text-fg-3 tabular-nums">
-              {counts.running} running · {counts.stopped} stopped{memoryInUse > 0 ? ` · ${formatBytes(memoryInUse)} in use` : ""}
-            </span>
-          ) : undefined
-        }
-      />
+      {/* No page header: the stacks lead. The heading stays for screen readers; the totals open the page. */}
+      <h1 className="sr-only">Containers</h1>
       <PageBody>
         {notice && <Card>{notice}</Card>}
+        {!notice && (
+          <p className="mb-5 text-[12.5px] text-fg-2 tabular-nums">
+            {counts.running} running · {counts.stopped} stopped{memoryInUse > 0 ? ` · ${formatBytes(memoryInUse)} in use` : ""}
+          </p>
+        )}
 
         {!notice && (
           <div className="space-y-8">

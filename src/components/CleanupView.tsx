@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from "react";
 import {
+  ArrowLeft,
   ChevronRight,
   CircleCheck,
   Clock,
@@ -25,7 +26,7 @@ import { formatBytes, olderThan, plural, timeAgo } from "@/lib/format";
 import type { ArchiveList, CleanupDisk, CleanupDocker, CleanupGit, CleanupResult, RecentProject } from "@/lib/types";
 import { DockerNotice } from "./Docker";
 import { PARTS, ProjectBars, SpaceRadial, type Part, type PartKey, type ProjectRow } from "./CleanupCharts";
-import { Badge, Button, Card, Chip, Dialog, EmptyState, PageBody, Segmented, TABLE, TD, TH, TitleBar } from "./ui";
+import { Badge, Button, Card, Chip, Dialog, EmptyState, PageBody, Segmented, TABLE, TD, TH } from "./ui";
 import type { Ctx } from "./model";
 import { staleProjects } from "./stale";
 import { forgetCleanupSummary } from "./useCleanupSummary";
@@ -841,14 +842,12 @@ export default function CleanupView({ ctx, recent }: { ctx: Ctx; recent: RecentP
   const freshness = updating ? "Updating…" : oldest && !scanning ? `Measured ${timeAgo(oldest)}` : null;
 
   // ---- Views ----
-  const titleBar = (
-    <TitleBar
-      title={mode === "review" ? "Review and clean up" : "Cleanup"}
-      status={freshness && <span className="text-[13px] text-fg-3">{freshness}</span>}
-      onBack={mode === "review" ? () => setMode("overview") : undefined}
-      backLabel="Back to the overview"
-      subtitle={mode === "review" ? "Tick what to remove in each category; the bar at the bottom adds it all up." : "Docker leftovers, project folders you can rebuild, old branches and stashes, and projects that have gone quiet"}
-    />
+  /** When the numbers were measured (or that newer ones are coming), with a spinner while they are. */
+  const freshnessNote = freshness && (
+    <span className="inline-flex items-center gap-1.5 text-[12.5px] font-normal text-fg-3">
+      {updating && <LoaderCircle aria-hidden size={13} className="animate-spin" />}
+      {freshness}
+    </span>
   );
 
   const areaSummary = (area: Area) => {
@@ -879,9 +878,11 @@ export default function CleanupView({ ctx, recent }: { ctx: Ctx; recent: RecentP
         ) : (
           <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <div className="min-w-0">
-              <p className="flex items-center gap-2 text-[13px] font-medium text-fg-2">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-fg-2">
                 <HardDrive aria-hidden size={16} strokeWidth={2} className="text-fg-3" />
                 Reclaimable space
+                {freshnessNote && <span className="text-fg-3">·</span>}
+                {freshnessNote}
               </p>
               <p className="mt-2 text-[48px] leading-none font-normal text-fg">{formatBytes(total)}</p>
               <p className="mt-2 text-[13px] text-fg-3">
@@ -1041,6 +1042,13 @@ export default function CleanupView({ ctx, recent }: { ctx: Ctx; recent: RecentP
 
   const reviewView = (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => setMode("overview")} title="Back to the overview (Esc)">
+          Overview
+        </Button>
+        <span className="text-[13px] text-fg-2">Tick what to remove in each category; the bar at the bottom adds it all up.</span>
+        <span className="ml-auto">{freshnessNote}</span>
+      </div>
       {outcome && <OutcomeCard outcome={outcome} onClose={() => setOutcome(null)} />}
       <Card className="grid lg:grid-cols-[17rem_minmax(0,1fr)]">
         {rail}
@@ -1051,9 +1059,9 @@ export default function CleanupView({ ctx, recent }: { ctx: Ctx; recent: RecentP
 
   return (
     <div className="flex min-h-full flex-col">
-      <div ref={top} className="sticky top-0 z-20">
-        {titleBar}
-      </div>
+      {/* No page header: the cards lead, as on the Dashboard. The heading stays for screen readers. */}
+      <h1 className="sr-only">{mode === "review" ? "Review and clean up" : "Cleanup"}</h1>
+      <div ref={top} />
       <PageBody className="flex-1">{mode === "overview" ? overview : reviewView}</PageBody>
       {mode === "review" && (
         <div className="sticky bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur-sm">

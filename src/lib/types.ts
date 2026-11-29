@@ -365,6 +365,12 @@ export interface WorkEntry {
   /** Author date, ISO 8601 with its offset. */
   at: string;
   subject: string;
+  /** Author name (.mailmap applied). */
+  author?: string;
+  /** By the repo's own git identity. */
+  mine?: boolean;
+  /** The local branch git reached it from; a commit on several says one of them. */
+  branch?: string;
 }
 
 export interface WorkLog {

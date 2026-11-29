@@ -40,7 +40,6 @@ import {
   TD,
   TextButton,
   TH,
-  TitleBar,
   TR,
   type MenuLine,
 } from "./ui";
@@ -185,17 +184,8 @@ export default function ProjectsView({
 
   return (
     <>
-      <TitleBar
-        title={hidden ? "Hidden projects" : "Projects"}
-        actions={
-          <>
-            <Button variant="ghost" icon={hidden ? Eye : EyeOff} disabled={chosen.length === 0} onClick={bulkHide}>
-              {hidden ? "Unhide" : "Hide"}
-              {chosen.length > 0 && ` (${chosen.length})`}
-            </Button>
-          </>
-        }
-      />
+      {/* No page header: the filters lead. The heading stays for screen readers; Hidden projects says what it is in its intro. */}
+      <h1 className="sr-only">{hidden ? "Hidden projects" : "Projects"}</h1>
       <PageBody>
         {hidden && (
           <p className="mb-4 text-[13.5px] text-fg-2">
@@ -227,6 +217,18 @@ export default function ProjectsView({
               />
             )}
           </FilterBar>
+          {/* Ticked rows: what they are and what to do with them, right above the list. */}
+          {chosen.length > 0 && (
+            <div role="toolbar" aria-label="Selected projects" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-brand-soft px-5 py-1.5 text-[13px] text-brand-text">
+              <span className="font-medium tabular-nums">{chosen.length} selected</span>
+              <Button size="sm" variant="ghost" icon={hidden ? Eye : EyeOff} onClick={bulkHide}>
+                {hidden ? "Unhide" : "Hide"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())} className="ml-auto">
+                Clear
+              </Button>
+            </div>
+          )}
           <div className="relative overflow-x-auto">
             <table className={TABLE}>
               <thead>
@@ -358,7 +360,6 @@ export default function ProjectsView({
             </table>
           </div>
           <div className="flex items-center justify-end gap-4 px-5 py-3 text-[12.5px] text-fg-2">
-            {chosen.length > 0 && <span className="mr-auto">{chosen.length} selected</span>}
             <span className="tabular-nums">
               {rows.length === 0 ? 0 : 1} – {rows.length} of {rows.length}
               {rows.length !== total && <span className="text-fg-3"> · filtered from {total}</span>}

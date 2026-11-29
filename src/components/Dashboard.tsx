@@ -6,12 +6,13 @@ import { staleParks, stripState } from "@/lib/attention";
 import { listCount } from "@/lib/pullRequestRows";
 import { rescanMs } from "@/lib/preferences";
 import { changedCount, openTodoCount, projectStatus } from "@/lib/status";
-import type { ContainerProblem, DockerDaemon, Overview, ProjectInfo, ProjectsDirInfo, RecentProject, RequirementsResult } from "@/lib/types";
+import type { ContainerProblem, DockerDaemon, Overview, ProjectInfo, ProjectsDirInfo, RecentProject, RequirementsResult, TodoItem } from "@/lib/types";
 import { useShortcut } from "@/lib/useShortcut";
 import ActivityView from "./ActivityView";
 import ContainersView from "./ContainersView";
 import AppBar from "./AppBar";
 import AttentionView from "./AttentionView";
+import AlertsBell from "./AlertsBell";
 import DashboardView from "./DashboardView";
 import { DockerNotice } from "./Docker";
 import type { DesktopCommand } from "../../electron/updateTypes";
@@ -577,17 +578,22 @@ export default function Dashboard() {
     );
   };
 
-  const toggleTodo = async (name: string, todoId: string) => {
+  /** Save a project's todos (added, ticked, edited or removed): shown at once, put back if saving fails. Notes are left alone. */
+  const setTodos = async (name: string, todos: TodoItem[]) => {
     const p = projects.find((x) => x.name === name);
     if (!p) return;
-    const todos = (p.todos ?? []).map((t) => (t.id === todoId ? { ...t, done: !t.done } : t));
     updateProject({ ...p, todos });
     try {
-      await getJSON("/api/notes", jsonInit("PUT", { projectName: name, notes: p.notes ?? "", todos }));
+      await getJSON("/api/notes", jsonInit("PUT", { projectName: name, todos }));
     } catch (e) {
       updateProject(p);
       mark(setErrors, name, `Couldn't save the todo: ${(e as Error).message}`);
     }
+  };
+
+  const toggleTodo = (name: string, todoId: string) => {
+    const p = projects.find((x) => x.name === name);
+    if (p) void setTodos(name, (p.todos ?? []).map((t) => (t.id === todoId ? { ...t, done: !t.done } : t)));
   };
 
   /**
@@ -688,6 +694,7 @@ export default function Dashboard() {
     park,
     setHidden,
     toggleTodo,
+    setTodos,
     rescan,
     activity: () => setRunningCheck((n) => n + 1),
     startDocker,
@@ -839,7 +846,7 @@ export default function Dashboard() {
   } else {
     switch (route.view) {
       case "dashboard":
-        content = <DashboardView ctx={ctx} visible={derived.visible} attention={derived.attention} servers={derived.servers} recent={recent} />;
+        content = <DashboardView ctx={ctx} visible={derived.visible} attention={derived.attention} servers={derived.servers} recent={recent} prs={prs} />;
         break;
       case "projects":
       case "hidden":
@@ -877,7 +884,7 @@ export default function Dashboard() {
         content = <CiView ctx={ctx} ci={ci} focus={ciFocus} onFocusShown={() => setCiFocus(null)} onRefresh={refreshCi} />;
         break;
       case "activity":
-        content = <ActivityView ctx={ctx} items={derived.visible} />;
+        content = <ActivityView ctx={ctx} />;
         break;
       case "todos":
         content = <TodosView ctx={ctx} items={derived.visible} />;
@@ -905,6 +912,14 @@ export default function Dashboard() {
         hiddenCount={firstScan ? undefined : derived.counts.hidden}
         setupIssues={setupIssues}
         onGo={go}
+        alerts={
+          <AlertsBell
+            ctx={ctx}
+            items={derived.attention.filter((i) => !i.state.parked)}
+            count={firstScan ? undefined : derived.counts.attention}
+            active={route.view === "attention" && !route.project}
+          />
+        }
       />
       <div className="flex min-h-0 flex-1">
         <SideNav
@@ -939,7 +954,7 @@ export default function Dashboard() {
           {docker && (docker.state === "stopped" || docker.state === "error") && !dockerDismissed && !(route.view === "containers" && !route.project) && (
             <DockerNotice docker={docker} starting={dockerStarting} onStart={startDocker} onDismiss={() => setDockerDismissed(true)} />
           )}
-          <main key={route.project ?? route.view} className={`min-h-0 flex-1 overflow-y-auto ${!route.project && (route.view === "dashboard" || route.view === "ports" || route.view === "archived" || route.view === "cleanup") ? "dash-texture" : ""}`}>
+          <main key={route.project ?? route.view} className={`min-h-0 flex-1 overflow-y-auto ${!route.project && (route.view === "dashboard" || route.view === "ports" || route.view === "archived" || route.view === "cleanup" || route.view === "activity" || route.view === "attention") ? "dash-texture" : ""}`}>
             {content}
           </main>
         </div>

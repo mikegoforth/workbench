@@ -12,7 +12,6 @@ import {
   GitPullRequest,
   ListTodo,
   ShieldCheck,
-  TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 import type { Tone } from "@/lib/status";
@@ -71,7 +70,6 @@ export default function SideNav({
     {
       title: "Operations",
       items: [
-        { view: "attention", icon: TriangleAlert, count: counts.attention, tone: "warn" },
         { view: "ci", icon: ShieldCheck, count: ciCount, tone: "bad" },
         { view: "pulls", icon: GitPullRequest, count: reviewCount, tone: "warn" },
         { view: "activity", icon: GitCommitHorizontal },

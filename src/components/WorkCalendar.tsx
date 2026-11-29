@@ -5,12 +5,12 @@ import { Calendar } from "@heroui/react";
 import { getLocalTimeZone, parseDate, today, type CalendarDate } from "@internationalized/date";
 import type { WorkEntry, WorkLog } from "@/lib/types";
 import type { Ctx } from "./model";
-import { Card, TextButton } from "./ui";
+import { TextButton } from "./ui";
+import { Tile } from "./tiles";
 
 /** How far back the calendar can go: about four months of your commits. */
 const DAYS = 120;
 const POLL_MS = 5 * 60_000;
-const SHOWN = 12;
 
 /** The local calendar day of a timestamp, as YYYY-MM-DD (what CalendarDate.toString() gives). */
 export function dayKey(iso: string): string {
@@ -32,7 +32,7 @@ function useMoreBelow(key: string) {
     const check = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 1);
     check();
     el.addEventListener("scroll", check, { passive: true });
-    // The box changes height at the wide-screen breakpoint, where it starts scrolling.
+    // The box changes height with the tile, when the grid changes how many cells it has across.
     const resize = new ResizeObserver(check);
     resize.observe(el);
     return () => {
@@ -44,14 +44,12 @@ function useMoreBelow(key: string) {
 }
 
 /**
- * The Dashboard's calendar: a month with a dot on each day you committed
- * (across every project, from local git), and under it the chosen day's
- * timeline of work done, earliest first. One card, no title: the month heading
- * and the day line say what it is. Hidden projects are left out.
- *
- * On wide screens, where it's a side column, the timeline scrolls inside the
- * card so a busy day doesn't stretch the column. Stacked under the list on
- * narrower ones, it grows with the page and shows the first 12 until "Show all".
+ * The Dashboard's calendar tile (4:2): a month with a dot on each day you
+ * committed (across every project, from local git), and beside it the chosen
+ * day's timeline of work done, earliest first, scrolling inside the tile. No
+ * title: the month heading and the day line say what it is. Where the grid is
+ * only 2 cells across it stacks, month over day, a row taller. Hidden projects
+ * are left out.
  */
 export default function WorkCalendar({ ctx }: { ctx: Ctx }) {
   const [log, setLog] = useState<WorkLog | null>(null);
@@ -62,9 +60,7 @@ export default function WorkCalendar({ ctx }: { ctx: Ctx }) {
   const choose = (d: CalendarDate) => {
     setDay(d);
     setFocus(d);
-    setShowAll(false);
   };
-  const [showAll, setShowAll] = useState(false);
 
   // On load, every few minutes while the window is visible, and fresh after a rescan.
   const scannedAt = ctx.scannedAt;
@@ -113,10 +109,11 @@ export default function WorkCalendar({ ctx }: { ctx: Ctx }) {
   const lastWorked = [...byDay.keys()].sort().at(-1);
 
   const dayName = day.compare(todayDate) === 0 ? "Today" : dayLabel(day);
-  const [feed, moreBelow] = useMoreBelow(`${day}:${entries.length}:${showAll}`);
+  const [feed, moreBelow] = useMoreBelow(`${day}:${entries.length}`);
 
   return (
-    <Card className="p-4">
+    <Tile w={4} h={2} label="Work done" className="@max-lg:row-span-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 @lg:flex-row @lg:gap-5">
       <Calendar
         aria-label="Work done by day"
         value={day}
@@ -125,7 +122,7 @@ export default function WorkCalendar({ ctx }: { ctx: Ctx }) {
         onFocusChange={setFocus}
         maxValue={todayDate}
         minValue={minValue}
-        className="mx-auto"
+        className="mx-auto shrink-0 @lg:mx-0"
       >
         {/* HeroUI's basic layout: the month on the left, both arrows together on the right. */}
         <Calendar.Header>
@@ -155,7 +152,8 @@ export default function WorkCalendar({ ctx }: { ctx: Ctx }) {
         </Calendar.Grid>
       </Calendar>
 
-      <div className="mt-4 border-t border-line pt-3">
+      {/* The chosen day: beside the month, or under it where the grid is narrow. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-line pt-3 @lg:border-t-0 @lg:border-l @lg:pt-1 @lg:pl-5">
         <p className="mb-3 text-[12.5px] text-fg-2">
           <span className="font-medium text-fg">{dayName}</span>
           {entries.length > 0 && ` · ${plural(entries.length, "commit")} in ${plural(projects, "project")}`}
@@ -184,12 +182,11 @@ export default function WorkCalendar({ ctx }: { ctx: Ctx }) {
           <div
             key={day.toString()}
             ref={feed}
-            className={`xl:max-h-80 xl:overflow-y-auto ${moreBelow ? "mask-b-from-[calc(100%-2rem)]" : ""}`}
+            className={`min-h-0 flex-1 overflow-y-auto ${moreBelow ? "mask-b-from-[calc(100%-2rem)]" : ""}`}
           >
             <ol className="ml-2 border-l border-line">
-              {entries.map((e, i) => (
-                // Past the first 12, hidden below wide screens until "Show all"; wide screens scroll instead.
-                <li key={`${e.project}/${e.hash}`} className={`relative pb-3 pl-4 last:pb-0 ${i >= SHOWN && !showAll ? "max-xl:hidden" : ""}`}>
+              {entries.map((e) => (
+                <li key={`${e.project}/${e.hash}`} className="relative pb-3 pl-4 last:pb-0">
                   <span aria-hidden className="absolute top-1.5 -left-1 size-2 rounded-full bg-brand ring-2 ring-surface" />
                   <p className="text-[12px] text-fg-3 tabular-nums">
                     <time dateTime={e.at}>{timeOf(e.at)}</time> ·{" "}
@@ -205,12 +202,8 @@ export default function WorkCalendar({ ctx }: { ctx: Ctx }) {
             </ol>
           </div>
         )}
-        {entries.length > SHOWN && (
-          <TextButton onClick={() => setShowAll((v) => !v)} aria-expanded={showAll} className={`xl:hidden ${showAll ? "mt-3" : ""}`}>
-            {showAll ? "Show fewer" : `Show all ${entries.length}`}
-          </TextButton>
-        )}
       </div>
-    </Card>
+      </div>
+    </Tile>
   );
 }

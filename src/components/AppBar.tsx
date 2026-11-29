@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { ArrowLeft, ArrowRight, Ellipsis, Menu as MenuIcon, RefreshCw, Search } from "lucide-react";
 import { timeAgo } from "@/lib/format";
 import AccountMenu from "./AccountMenu";
@@ -54,7 +54,7 @@ function useTitleBarColors(header: RefObject<HTMLElement | null>, windows: boole
 
 /**
  * The console's top bar: nav toggle, product name, project picker, the big
- * search box, rescan, and the account menu (which holds the settings).
+ * search box, the Alerts bell, rescan, and the account menu (which holds the settings).
  */
 export default function AppBar({
   onToggleNav,
@@ -68,6 +68,7 @@ export default function AppBar({
   hiddenCount,
   setupIssues,
   onGo,
+  alerts,
 }: {
   onToggleNav: () => void;
   onHome: () => void;
@@ -81,6 +82,8 @@ export default function AppBar({
   hiddenCount: number | undefined;
   setupIssues: number;
   onGo: (view: View) => void;
+  /** The Alerts bell (AlertsBell), beside Refresh. */
+  alerts?: ReactNode;
 }) {
   const isMac = useIsMac();
   const desktop = useDesktop();
@@ -149,6 +152,7 @@ export default function AppBar({
         <span className="mr-1 hidden text-[12.5px] text-fg-3 xl:inline" aria-live="polite">
           {scanning ? "Scanning your project folders…" : scannedAt ? `Scanned ${timeAgo(scannedAt)}` : ""}
         </span>
+        {alerts}
         <Button
           variant="plain"
           size="md"

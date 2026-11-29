@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { EthernetPort, LoaderCircle } from "lucide-react";
 import type { ListeningPort, PortOwner, PortsResult } from "@/lib/types";
-import { Chip, EmptyState, FilterBar, PageBody, TitleBar } from "./ui";
+import { Chip, EmptyState, FilterBar, PageBody } from "./ui";
 import PortsTree from "./PortsTree";
 import type { Ctx } from "./model";
 import { useRefresh } from "./useRefresh";
@@ -148,9 +148,8 @@ export default function PortsView({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <TitleBar
-        title="Ports"
-      />
+      {/* No page header: the tree leads, as on the Dashboard. The heading stays for screen readers. */}
+      <h1 className="sr-only">Ports</h1>
       <PageBody>
         <p className="mb-4 text-[13.5px] text-fg-2">Every TCP port listening on this computer and what holds it.</p>
         {/* No card: the tree sits on the page, like the Dashboard's, and its chips carry their own surface. */}

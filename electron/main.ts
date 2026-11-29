@@ -905,7 +905,7 @@ function buildMenu() {
     ["attention", "Alerts"],
     ["ci", "Checks"],
     ["pulls", "Pull Requests"],
-    ["activity", "Commits"],
+    ["activity", "Activity"],
     ["todos", "Todos"],
   ];
   const goMenu: MenuItemConstructorOptions = {

@@ -1,55 +1,39 @@
 "use client";
 
-import { BrushCleaning, LoaderCircle } from "lucide-react";
+import { BrushCleaning } from "lucide-react";
 import { formatBytes, plural } from "@/lib/format";
 import type { RecentProject } from "@/lib/types";
-import { Card, TextButton } from "./ui";
 import type { Ctx } from "./model";
 import { staleProjects } from "./stale";
+import { Tile, TileFigure } from "./tiles";
 import { useCleanupSummary } from "./useCleanupSummary";
 
-/** The Dashboard's Cleanup tile: what can be freed, in a few lines, with a way in. */
+/**
+ * The Dashboard's Cleanup tile: how much space you can reclaim, as a counter
+ * beside Alerts and Pull requests. A square where the grid is 6 across; 2:1
+ * where it's narrower, with Docker and folders split out and the git leftovers,
+ * stale and archived counts. The tile opens Cleanup.
+ */
 export default function CleanupTile({ ctx, recent }: { ctx: Ctx; recent: RecentProject[] }) {
   const { data, error } = useCleanupSummary();
   const stale = staleProjects(ctx.items, recent).length;
-  const go = ctx.actions.go;
+  // "41.9 GiB": the number big, the unit small.
+  const [value, unit] = data ? formatBytes(data.bytes).split(" ") : [];
+  const said = data ? `${formatBytes(data.bytes)} reclaimable` : error ? `couldn't measure: ${error}` : "measuring";
   return (
-    <Card aria-labelledby="dash-cleanup" className="px-5 py-4">
-      <div className="flex items-center gap-2">
-        <BrushCleaning aria-hidden size={16} strokeWidth={2} className="shrink-0 text-fg-3" />
-        <h2 id="dash-cleanup" className="min-w-0 flex-1 text-[14px] font-medium text-fg">
-          Cleanup
-        </h2>
-        <TextButton onClick={() => go("cleanup")}>Review</TextButton>
-      </div>
+    <Tile span="col-span-2 @5xl:col-span-1" icon={BrushCleaning} title="Cleanup" onOpen={() => ctx.actions.go("cleanup")} label={`Cleanup: ${said}. Open Cleanup`}>
       {data ? (
         <>
-          <p className="mt-2 text-fg">
-            <span className="text-[24px] leading-tight">{formatBytes(data.bytes)}</span> <span className="text-[13px] text-fg-3">reclaimable</span>
-          </p>
-          <p className="mt-1 text-[12.5px] text-fg-2">
-            Docker {data.docker === null ? "not running" : formatBytes(data.docker)} · Folders {formatBytes(data.folders)}
-          </p>
-          <p className="mt-0.5 text-[12.5px] text-fg-3">
-            {plural(data.gitItems, "git leftover")} · {stale} stale
-            {data.archives > 0 && (
-              <>
-                {" · "}
-                <button type="button" onClick={() => go("archived")} className="text-brand-text hover:underline">
-                  {data.archives} archived
-                </button>
-              </>
-            )}
-          </p>
+          <TileFigure value={value} unit={unit} caption="reclaimable" />
+          {/* Where the tile is 2:1 there's room for the split. */}
+          <span className="mt-1 block truncate text-[12.5px] text-fg-3 @5xl:hidden">
+            Docker {data.docker === null ? "not running" : formatBytes(data.docker)} · Folders {formatBytes(data.folders)} · {plural(data.gitItems, "git leftover")} · {stale} stale
+            {data.archives > 0 && ` · ${data.archives} archived`}
+          </span>
         </>
-      ) : error ? (
-        <p className="mt-2 text-[13px] text-fg-3">Couldn&apos;t measure: {error}</p>
       ) : (
-        <p className="mt-2 flex items-center gap-2 text-[13px] text-fg-3">
-          <LoaderCircle aria-hidden size={15} className="animate-spin" />
-          Measuring…
-        </p>
+        <TileFigure value="–" caption={error ? "Couldn't measure" : "Measuring…"} />
       )}
-    </Card>
+    </Tile>
   );
 }
