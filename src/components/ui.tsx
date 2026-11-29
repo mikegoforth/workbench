@@ -680,12 +680,15 @@ export type SortDir = "asc" | "desc";
 /** A sortable column header. */
 export function SortTh({
   label,
+  icon: LabelIcon,
   active,
   dir,
   onSort,
   className = "",
 }: {
   label: string;
+  /** Shown in place of the label (which stays its name for screen readers and its tooltip), for a narrow column. */
+  icon?: LucideIcon;
   active: boolean;
   dir: SortDir;
   onSort: () => void;
@@ -694,8 +697,14 @@ export function SortTh({
   const Icon = dir === "asc" ? ArrowUp : ArrowDown;
   return (
     <th scope="col" aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"} className={`${TH} ${className}`}>
-      <button type="button" onClick={onSort} className={`group/sort inline-flex items-center gap-1 hover:text-fg ${active ? "text-fg" : ""}`}>
-        {label}
+      <button
+        type="button"
+        onClick={onSort}
+        aria-label={LabelIcon ? label : undefined}
+        title={LabelIcon ? `Sort by ${label.toLowerCase()}` : undefined}
+        className={`group/sort inline-flex items-center gap-1 hover:text-fg ${active ? "text-fg" : ""}`}
+      >
+        {LabelIcon ? <LabelIcon aria-hidden size={15} strokeWidth={2} /> : label}
         <Icon aria-hidden size={13} strokeWidth={2.25} className={active ? "opacity-100" : "opacity-0 group-hover/sort:opacity-50"} />
       </button>
     </th>

@@ -4,6 +4,8 @@ import { useState, type MouseEvent } from "react";
 import {
   ArrowDown,
   ArrowRight,
+  ArrowUp,
+  CircleDot,
   CirclePause,
   CirclePlay,
   CodeXml,
@@ -25,23 +27,20 @@ import { changedCount } from "@/lib/status";
 import {
   Button,
   Card,
+  ChecksBadge,
   Chip,
-  CiBadge,
   EmptyState,
   FilterBar,
   Menu,
   PageBody,
-  ReasonBadge,
   SortTh,
   StatusIcon,
-  SyncValue,
   TABLE,
   TD,
   TextButton,
   TH,
   TitleBar,
   TR,
-  type MenuItem,
   type MenuLine,
 } from "./ui";
 import type { Ctx, Item } from "./model";
@@ -49,18 +48,20 @@ import { CHIPS, inList, matchesQuery, type ChipId, type Sort, type SortKey } fro
 import { useAppLabels, type AppLabels } from "./usePreferences";
 import { copyText, openContextMenu } from "./contextMenu";
 
-/** Row actions shared by every table that lists projects. */
+/** Row actions shared by every table that lists projects: where to open it, then what to do with it. */
 export function projectMenuItems(
   item: Item,
   ctx: Ctx,
   onError: (msg: string) => void,
-  { terminal, files }: Pick<AppLabels, "terminal" | "files"> = { terminal: "Terminal", files: "Finder" }
-): MenuItem[] {
+  { editor, terminal, files }: AppLabels = { editor: "VS Code", terminal: "Terminal", files: "Finder" }
+): MenuLine[] {
   const { project: p, state } = item;
   const a = ctx.actions;
-  const items: MenuItem[] = [
+  const items: MenuLine[] = [
+    { label: `Open in ${editor}`, icon: CodeXml, onSelect: () => openInEditor(p.name, undefined, editor).catch((e: Error) => onError(e.message)) },
     { label: `Open in ${terminal}`, icon: SquareTerminal, onSelect: () => openInTerminal(p.name, terminal).catch((e: Error) => onError(e.message)) },
     { label: `Open in ${files}`, icon: FolderOpen, onSelect: () => openFolder(p.name, files).catch((e: Error) => onError(e.message)) },
+    null,
   ];
   if (p.repoUrl) items.push({ label: `View on ${repoHostLabel(p.repoUrl)}`, icon: ExternalLink, href: p.repoUrl });
   if ((p.aheadBehind?.behind ?? 0) > 0) {
@@ -86,13 +87,17 @@ export function projectContextLines(item: Item, ctx: Ctx, onError: (msg: string)
   const p = item.project;
   return [
     { label: "Open", icon: ArrowRight, onSelect: () => ctx.actions.open(p.name) },
-    { label: `Open in ${apps.editor}`, icon: CodeXml, onSelect: () => openInEditor(p.name, undefined, apps.editor).catch((e: Error) => onError(e.message)) },
     null,
     ...projectMenuItems(item, ctx, onError, apps),
     null,
     { label: "Copy Path", icon: Copy, onSelect: () => copyText(p.path) },
   ];
 }
+
+/** The table's cells: tighter than the console default, so a quiet project is one 44 px line. */
+const ROW_TD = TD.replace("py-3.5", "py-2.5");
+/** The ⋮ button's cell: the button is taller than a line of text, so it gets less padding. */
+const MENU_TD = TD.replace("py-3.5", "py-1");
 
 /** Click anywhere on a row that isn't a control to open the project. */
 export const rowOpener = (open: () => void) => (e: MouseEvent) => {
@@ -203,25 +208,13 @@ export default function ProjectsView({
                       className="size-4 accent-brand"
                     />
                   </th>
-                  {sortTh("status", "Status", "w-20")}
-                  {sortTh("name", "Name")}
+                  <SortTh label="Status" icon={CircleDot} active={sort.key === "status"} dir={sort.dir} onSort={() => onSort("status")} className="w-10 pr-0" />
+                  {sortTh("name", "Project", "w-[40%]")}
+                  {sortTh("changes", "Git", "hidden sm:table-cell")}
                   <th scope="col" className={`${TH} hidden md:table-cell`}>
-                    Branch
-                  </th>
-                  <th scope="col" className={`${TH} hidden sm:table-cell`}>
-                    Sync
-                  </th>
-                  {sortTh("changes", "Changes")}
-                  <th scope="col" className={`${TH} hidden lg:table-cell`}>
                     CI
                   </th>
-                  <th scope="col" className={`${TH} hidden lg:table-cell`}>
-                    Issues
-                  </th>
-                  <th scope="col" className={`${TH} hidden 2xl:table-cell`}>
-                    Last commit
-                  </th>
-                  {sortTh("updated", "Updated")}
+                  {sortTh("updated", "Updated", "w-24")}
                   <th scope="col" className={`${TH} text-right`}>
                     <span className="sr-only">Actions</span>
                   </th>
@@ -230,7 +223,7 @@ export default function ProjectsView({
               <tbody>
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={11} className="border-b border-line">
+                    <td colSpan={7} className="border-b border-line">
                       <EmptyState icon={FolderGit2} title={total === 0 ? (hidden ? "Nothing hidden" : "No projects") : "No projects match"}>
                         {total > 0 && "Change the filter or clear the chips."}
                       </EmptyState>
@@ -243,6 +236,11 @@ export default function ProjectsView({
                   const focused = p.name === focusName;
                   const changed = changedCount(p);
                   const issues = state.reasons.filter((r) => r.severity !== "note");
+                  const issueLine = [...issues.map((r) => r.label), ...(state.parked ? ["parked"] : [])].join(" · ");
+                  const issueTone = state.parked ? "text-fg-3" : issues.some((r) => r.severity === "nogo") ? "text-bad" : "text-warn";
+                  const ahead = p.aheadBehind?.ahead ?? 0;
+                  const behind = p.aheadBehind?.behind ?? 0;
+                  const ci = overview?.entries[p.name]?.github?.ci;
                   return (
                     <tr
                       key={p.name}
@@ -251,7 +249,7 @@ export default function ProjectsView({
                       onContextMenu={(e) => openContextMenu(e, `Actions for ${p.name}`, projectContextLines(item, ctx, setError, apps))}
                       className={`${TR} ${isSelected ? "bg-brand-soft hover:bg-brand-soft" : ""} ${focused ? "outline-2 -outline-offset-2 outline-brand" : ""}`}
                     >
-                      <td className={`${TD} pr-0 pl-4`}>
+                      <td className={`${ROW_TD} pr-0 pl-4`}>
                         <input
                           type="checkbox"
                           aria-label={`Select ${p.name}`}
@@ -260,56 +258,58 @@ export default function ProjectsView({
                           className="size-4 accent-brand"
                         />
                       </td>
-                      <td className={TD}>
+                      <td className={`${ROW_TD} w-10 pr-0`}>
                         <StatusIcon status={status} />
                       </td>
-                      <td className={TD}>
-                        <span className="flex items-center gap-2">
-                          <TextButton size="inherit" onClick={() => a.open(p.name)} className="wrap-break-word">
+                      <td className={`${ROW_TD} max-w-0`}>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <TextButton size="inherit" onClick={() => a.open(p.name)} title={p.name} className="min-w-0 truncate">
                             {p.name}
                           </TextButton>
                           {p.notes?.trim() && <StickyNote aria-label="Has notes" size={13} className="shrink-0 text-fg-3" />}
                         </span>
+                        {issueLine && (
+                          <span className={`mt-0.5 block truncate text-[12px] ${issueTone}`} title={issueLine}>
+                            {issueLine}
+                          </span>
+                        )}
                       </td>
-                      <td className={`${TD} hidden md:table-cell`}>
-                        <span className="block max-w-44 truncate font-mono text-[12.5px] text-fg-2" title={p.branch}>
-                          {p.isGitRepo ? (p.branch ?? "detached") : <span className="font-sans text-fg-3">Not a repo</span>}
-                        </span>
+                      <td className={`${ROW_TD} hidden whitespace-nowrap sm:table-cell`}>
+                        {p.isGitRepo ? (
+                          <span className="flex items-center gap-2.5">
+                            <span className="max-w-40 truncate font-mono text-[12.5px] text-fg-2" title={p.branch}>
+                              {p.branch ?? "detached"}
+                            </span>
+                            {(ahead > 0 || behind > 0) && (
+                              <span className="inline-flex items-center gap-1.5 font-medium text-warn tabular-nums">
+                                {ahead > 0 && (
+                                  <span className="inline-flex items-center">
+                                    <ArrowUp aria-hidden size={13} strokeWidth={2.25} />
+                                    {ahead}
+                                    <span className="sr-only"> to push</span>
+                                  </span>
+                                )}
+                                {behind > 0 && (
+                                  <span className="inline-flex items-center">
+                                    <ArrowDown aria-hidden size={13} strokeWidth={2.25} />
+                                    {behind}
+                                    <span className="sr-only"> to pull</span>
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                            {changed > 0 && <span className="text-fg-2 tabular-nums">{changed} changed</span>}
+                          </span>
+                        ) : (
+                          <span className="text-fg-3">Not a repo</span>
+                        )}
                       </td>
-                      <td className={`${TD} hidden sm:table-cell`}>
-                        {p.isGitRepo ? <SyncValue ahead={p.aheadBehind?.ahead ?? 0} behind={p.aheadBehind?.behind ?? 0} /> : <span className="text-fg-3">—</span>}
-                      </td>
-                      <td className={`${TD} tabular-nums ${changed ? "text-fg" : "text-fg-3"}`}>{changed}</td>
-                      <td className={`${TD} hidden lg:table-cell`}>
-                        <CiBadge github={overview?.entries[p.name]?.github} loaded={!!overview} />
-                      </td>
-                      <td className={`${TD} hidden lg:table-cell`}>
-                        <span className="flex flex-wrap gap-1">
-                          {issues.length === 0 ? <span className="text-fg-3">—</span> : issues.map((r) => <ReasonBadge key={r.id} reason={r} />)}
-                          {state.parked && <span className="text-[12px] text-fg-3">parked</span>}
-                        </span>
-                      </td>
-                      <td className={`${TD} hidden 2xl:table-cell`}>
-                        <span className="block max-w-sm truncate text-fg-2" title={p.lastCommitMessage}>
-                          {p.lastCommitMessage ?? "—"}
-                        </span>
-                      </td>
-                      <td className={`${TD} whitespace-nowrap text-fg-2 tabular-nums`} title={p.lastCommitDate ? new Date(p.lastCommitDate).toLocaleString() : undefined}>
+                      <td className={`${ROW_TD} hidden whitespace-nowrap md:table-cell`}>{ci ? <ChecksBadge state={ci} /> : null}</td>
+                      <td className={`${ROW_TD} whitespace-nowrap text-fg-2 tabular-nums`} title={p.lastCommitDate ? new Date(p.lastCommitDate).toLocaleString() : undefined}>
                         {p.lastCommitDate ? ageShort(p.lastCommitDate) : "—"}
                       </td>
-                      <td className={`${TD} text-right whitespace-nowrap`}>
-                        <span className="inline-flex items-center gap-1">
-                          <Button
-                            size="sm"
-                            icon={CodeXml}
-                            onClick={() => openInEditor(p.name, undefined, apps.editor).catch((e: Error) => setError(e.message))}
-                            title={`Open in ${apps.editor}`}
-                            className="max-sm:hidden"
-                          >
-                            {apps.editor}
-                          </Button>
-                          <Menu label={`Actions for ${p.name}`} icon={EllipsisVertical} items={projectMenuItems(item, ctx, setError, apps)} />
-                        </span>
+                      <td className={`${MENU_TD} w-12 pr-3 text-right whitespace-nowrap`}>
+                        <Menu label={`Actions for ${p.name}`} icon={EllipsisVertical} items={projectMenuItems(item, ctx, setError, apps)} />
                         {ctx.errors[p.name] && (
                           <span role="alert" className="mt-1 block text-[12px] font-medium whitespace-normal text-bad">
                             {ctx.errors[p.name]}
