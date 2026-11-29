@@ -43,6 +43,7 @@ import {
 import type { Ctx, Item } from "./model";
 import { CHIPS, inList, matchesQuery, type ChipId, type Sort, type SortKey } from "./projectQuery";
 import { useAppLabels } from "./usePreferences";
+import { openContextMenu, revealLabel, type ContextLine } from "./contextMenu";
 
 /** Row actions shared by every table that lists projects. */
 export function projectMenuItems(item: Item, ctx: Ctx, onError: (msg: string) => void, terminal = "Terminal"): MenuItem[] {
@@ -68,6 +69,19 @@ export function projectMenuItems(item: Item, ctx: Ctx, onError: (msg: string) =>
       : { label: "Hide", icon: EyeOff, onSelect: () => a.setHidden([p.name], true) }
   );
   return items;
+}
+
+/** A project's right-click menu (desktop app): open it, the ⋮ menu's actions, and reveal or copy its folder. */
+export function projectContextLines(item: Item, ctx: Ctx, onError: (msg: string) => void, apps: { editor: string; terminal: string }): ContextLine[] {
+  const p = item.project;
+  return [
+    { label: "Open", onSelect: () => ctx.actions.open(p.name) },
+    { label: `Open in ${apps.editor}`, onSelect: () => openInEditor(p.name, undefined, apps.editor).catch((e: Error) => onError(e.message)) },
+    ...projectMenuItems(item, ctx, onError, apps.terminal),
+    null,
+    { label: revealLabel(), reveal: p.path },
+    { label: "Copy Path", copy: p.path },
+  ];
 }
 
 /** Click anywhere on a row that isn't a control to open the project. */
@@ -224,6 +238,7 @@ export default function ProjectsView({
                       key={p.name}
                       data-row={p.name}
                       onClick={rowOpener(() => a.open(p.name))}
+                      onContextMenu={(e) => openContextMenu(e, projectContextLines(item, ctx, setError, apps))}
                       className={`${TR} ${isSelected ? "bg-brand-soft hover:bg-brand-soft" : ""} ${focused ? "outline-2 -outline-offset-2 outline-brand" : ""}`}
                     >
                       <td className={`${TD} pr-0 pl-4`}>

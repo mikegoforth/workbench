@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -26,7 +27,8 @@ import { compareVersions, RELEASES } from "../src/lib/releaseNotes";
 import { loginShellPath } from "./shellPath";
 import { trayMenu, trayShowsUpdate, trayTooltip, type TrayAction, type TrayItem } from "./trayMenu";
 import { windowPlacement, type SavedWindow } from "./windowState";
-import type { DesktopPage, UpdateStatus } from "./updateTypes";
+import { contextMenuLines } from "./contextMenu";
+import type { DesktopCommand, DesktopPage, UpdateStatus } from "./updateTypes";
 
 /**
  * The desktop app: runs the Next.js standalone server on a free loopback port
@@ -417,6 +419,39 @@ ipcMain.on("window:title-bar-colors", (event, colors: { background?: unknown; fo
   win.setTitleBarOverlay({ color: background, symbolColor: foreground, height: TITLE_BAR_HEIGHT - 1 });
 });
 
+// Right-click menus (contextMenu.ts checks them). The app copies, reveals and opens links
+// itself; any other choice goes back to the page. On macOS a menu item's click can arrive
+// just after the menu reports it closed, so "nothing chosen" waits a moment.
+ipcMain.handle("window:context-menu", (event, items: unknown, at: { x?: unknown; y?: unknown } | undefined) => {
+  const window = win;
+  const lines = contextMenuLines(items);
+  if (!window || event.sender !== window.webContents || !lines) return null;
+  return new Promise<string | null>((resolve) => {
+    const menu = Menu.buildFromTemplate(
+      lines.map((line): MenuItemConstructorOptions => {
+        if ("separator" in line) return { type: "separator" };
+        const { effect } = line;
+        return {
+          label: line.label,
+          enabled: line.enabled,
+          click: () => {
+            if (effect.kind === "copy") clipboard.writeText(effect.text);
+            else if (effect.kind === "reveal") {
+              if (fs.existsSync(effect.path)) shell.showItemInFolder(effect.path);
+            } else if (effect.kind === "url") openExternal(effect.url);
+            else return resolve(effect.id);
+            resolve(null);
+          },
+        };
+      })
+    );
+    // At the click (page pixels times the zoom), else at the pointer.
+    const zoom = window.webContents.getZoomFactor();
+    const point = typeof at?.x === "number" && typeof at?.y === "number" && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: Math.round(at.x * zoom), y: Math.round(at.y * zoom) } : {};
+    menu.popup({ window, ...point, callback: () => setTimeout(() => resolve(null), 100) });
+  });
+});
+
 // Windows: the menus (File, Edit, View, Go), from the top bar's menu button, since a window
 // without a system title bar has no menu bar.
 ipcMain.on("window:app-menu", (event) => {
@@ -438,6 +473,13 @@ function openPage(page: DesktopPage) {
   if (win && !win.webContents.isLoading()) win.webContents.send("app:open-page", page);
   else if (win && origin) win.loadURL(new URL(route, origin).href);
   showWindow(route);
+}
+
+/** The Go and View menus' commands, done by the page (it has the search box and the scan). */
+function sendCommand(command: DesktopCommand) {
+  if (!win) return;
+  showWindow();
+  win.webContents.send("app:command", command);
 }
 
 /**
@@ -802,11 +844,44 @@ function buildMenu() {
     { label: "Back Up Settings and Todos…", click: () => void backUp() },
     { label: "Restore from Backup…", click: () => void restore() },
   ];
+  // The pages in the sidebar's order, Cmd+1 to Cmd+9 (Ctrl elsewhere), as in most tabbed apps.
+  const pages: [DesktopPage, string][] = [
+    ["dashboard", "Dashboard"],
+    ["projects", "Projects"],
+    ["containers", "Containers"],
+    ["ports", "Ports"],
+    ["attention", "Alerts"],
+    ["ci", "Checks"],
+    ["pulls", "Pull Requests"],
+    ["activity", "Commits"],
+    ["todos", "Todos"],
+  ];
   const goMenu: MenuItemConstructorOptions = {
     label: "&Go",
     submenu: [
       { label: "Back", accelerator: process.platform === "darwin" ? "Cmd+[" : "Alt+Left", click: goBack },
       { label: "Forward", accelerator: process.platform === "darwin" ? "Cmd+]" : "Alt+Right", click: goForward },
+      { type: "separator" },
+      // The page handles the key itself (it also takes /), so macOS only shows it here.
+      { label: "Go to Project or Page…", accelerator: "CmdOrCtrl+K", registerAccelerator: false, click: () => sendCommand("search") },
+      { type: "separator" },
+      ...pages.map(([page, label], i): MenuItemConstructorOptions => ({ label, accelerator: `CmdOrCtrl+${i + 1}`, click: () => openPage(page) })),
+    ],
+  };
+  // The standard View menu, with Cmd+R refreshing every project (the top bar's refresh
+  // button) rather than reloading the page, which moves to Shift+Cmd+R.
+  const viewMenu: MenuItemConstructorOptions = {
+    label: "&View",
+    submenu: [
+      { label: "Refresh Every Project", accelerator: "CmdOrCtrl+R", click: () => sendCommand("rescan") },
+      { label: "Reload Window", accelerator: "Shift+CmdOrCtrl+R", click: () => win?.webContents.reload() },
+      { role: "toggleDevTools" },
+      { type: "separator" },
+      { role: "resetZoom" },
+      { role: "zoomIn" },
+      { role: "zoomOut" },
+      { type: "separator" },
+      { role: "togglefullscreen" },
     ],
   };
   // Linux and Windows: a window menu bar instead of the macOS app menu.
@@ -814,7 +889,7 @@ function buildMenu() {
     return Menu.buildFromTemplate([
       { label: "&File", submenu: [...settingsItems, { type: "separator" }, checkForUpdatesItem, { type: "separator" }, { role: "quit" }] },
       { role: "editMenu" },
-      { role: "viewMenu" },
+      viewMenu,
       goMenu,
       { label: "&Help", submenu: [{ role: "about" }] },
     ]);
@@ -838,7 +913,7 @@ function buildMenu() {
       ],
     },
     { role: "editMenu" },
-    { role: "viewMenu" },
+    viewMenu,
     goMenu,
     { role: "windowMenu" },
   ]);

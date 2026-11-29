@@ -8,6 +8,7 @@ import type { ContainerGroup, ContainerRow, ContainersList, ContainersUsage, Con
 import { DockerNotice, serviceState } from "./Docker";
 import { Badge, Button, Card, Chip, EmptyState, FilterBar, PageBody, TABLE, TD, TextButton, TH, TitleBar } from "./ui";
 import type { Ctx } from "./model";
+import { openContextMenu } from "./contextMenu";
 
 const POLL_MS = 5000;
 // `docker stats` takes a second or two and some CPU of its own: sample it less often.
@@ -518,7 +519,16 @@ export default function ContainersView({ ctx }: { ctx: Ctx }) {
                               const st = rowState(r);
                               return (
                                 <Fragment key={r.id}>
-                                  <tr className="transition-colors hover:bg-hover">
+                                  <tr
+                                    className="transition-colors hover:bg-hover"
+                                    onContextMenu={(e) =>
+                                      openContextMenu(e, [
+                                        { label: "Copy Container Name", copy: r.name },
+                                        { label: "Copy Container ID", copy: r.id },
+                                        { label: "Copy Image", copy: r.image },
+                                      ])
+                                    }
+                                  >
                                     <td className={`${CELL} pl-6 sm:pl-9`}>
                                       <span className="block font-mono text-[13px] font-medium wrap-anywhere text-fg" title={r.name}>
                                         {r.service ?? r.name}

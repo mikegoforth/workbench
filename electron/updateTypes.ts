@@ -35,8 +35,24 @@ export interface UpdateNotes {
   changes: { kind: "new" | "changed" | "fixed" | "security"; text: string }[];
 }
 
-/** Pages the desktop app's menus can open in the window. */
-export type DesktopPage = "preferences";
+/** Pages the desktop app's menus can open in the window (the Go menu, Preferences…). */
+export const DESKTOP_PAGES = ["dashboard", "projects", "containers", "ports", "attention", "ci", "pulls", "activity", "todos", "preferences"] as const;
+export type DesktopPage = (typeof DESKTOP_PAGES)[number];
+
+/** What the app's menus ask the page to do, besides opening a page. */
+export type DesktopCommand = "search" | "rescan";
+
+/**
+ * A line in a right-click menu the page asks for (showContextMenu). The app
+ * copies, reveals a file in Finder or opens a web page itself; any other
+ * choice comes back to the page by its id.
+ */
+export type ContextMenuItem =
+  | { separator: true }
+  | { label: string; id: string; enabled?: boolean }
+  | { label: string; copy: string }
+  | { label: string; reveal: string }
+  | { label: string; url: string };
 
 /** What the preload script exposes on `window.workbench` in the desktop app. */
 export interface WorkbenchDesktop {
@@ -57,4 +73,10 @@ export interface WorkbenchDesktop {
   setTitleBarColors?(colors: { background: string; foreground: string }): void;
   /** Windows: opens the app's menus (File, Edit, View, Go) under the top bar's menu button. */
   showAppMenu?(): void;
+  /** The Go and View menus' commands: search, refresh every project. */
+  onCommand?(listener: (command: DesktopCommand) => void): () => void;
+  /** Shows a system right-click menu at `at` (the click, in the page's pixels); resolves with the chosen item's id (null for none, or one the app handled). */
+  showContextMenu?(items: ContextMenuItem[], at?: { x: number; y: number }): Promise<string | null>;
+  /** The folder or file a dropped item is, on disk (Electron hides it from the page otherwise). */
+  pathForFile?(file: File): string;
 }

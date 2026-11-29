@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { LoaderCircle, RefreshCw } from "lucide-react";
+import { FolderPlus, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { staleParks, stripState } from "@/lib/attention";
 import { listCount } from "@/lib/pullRequestRows";
 import { rescanMs } from "@/lib/preferences";
@@ -14,6 +14,7 @@ import AppBar from "./AppBar";
 import AttentionView from "./AttentionView";
 import DashboardView from "./DashboardView";
 import { DockerNotice } from "./Docker";
+import type { DesktopCommand } from "../../electron/updateTypes";
 import { Button, PageBody, TitleBar } from "./ui";
 import { DETAIL_TARGETS, VIEW_TITLE, VIEWS, type Actions, type Counts, type Ctx, type DetailTarget, type Item, type View } from "./model";
 import ProjectDetail from "./ProjectDetail";
@@ -114,6 +115,9 @@ export default function Dashboard() {
   const [docker, setDocker] = useState<DockerDaemon | null>(null);
   const [dockerStarting, setDockerStarting] = useState(false);
   const [dockerDismissed, setDockerDismissed] = useState(false);
+  /** Desktop app: a folder is being dragged over the window, and what came of the last drop. */
+  const [dropping, setDropping] = useState(false);
+  const [dropNotice, setDropNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   // Bumped when something starts or stops, to re-check what's running right away.
   const [runningCheck, setRunningCheck] = useState(0);
 
@@ -399,9 +403,80 @@ export default function Dashboard() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // The desktop app's menus and menu-bar icon open Preferences here.
-  const openPage = useEffectEvent((page: View) => go(page));
+  // The desktop app's menus and menu-bar icon open pages (Go menu, Preferences…), search and refresh here.
+  const openPage = useEffectEvent((page: string) => {
+    if (isView(page)) go(page);
+  });
   useEffect(() => window.workbench?.onOpenPage((page) => openPage(page)), []);
+  const runCommand = useEffectEvent((command: DesktopCommand) => {
+    if (command === "search") setPicker("search");
+    else if (command === "rescan") rescan();
+  });
+  useEffect(() => window.workbench?.onCommand?.((command) => runCommand(command)), []);
+
+  // Desktop app: drop a folder on the window to add it as a projects folder (the same check
+  // as Preferences' Add folder), then Preferences shows it in the list.
+  const addDroppedFolders = useEffectEvent(async (files: File[]) => {
+    const dirs = files.map((f) => window.workbench?.pathForFile?.(f) ?? "").filter(Boolean);
+    const added: string[] = [];
+    const problems: string[] = [];
+    for (const dir of dirs) {
+      const res = await fetch("/api/project-folders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dir }) }).catch(() => null);
+      const body = await res?.json().catch(() => null);
+      if (res?.ok) added.push(dir);
+      else problems.push(body?.error ?? `Couldn't add ${dir}`);
+    }
+    if (added.length > 0) {
+      go("preferences");
+      rescan();
+    }
+    const name = (dir: string) => dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
+    setDropNotice(
+      problems.length > 0
+        ? { tone: "warn", text: problems.join(" ") }
+        : added.length > 0
+          ? { tone: "ok", text: `Added ${added.map(name).join(", ")} to your project folders. Every folder in ${added.length === 1 ? "it" : "them"} is a project now.` }
+          : null
+    );
+  });
+  useEffect(() => {
+    if (!window.workbench?.pathForFile) return;
+    const carriesFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+    let depth = 0;
+    const enter = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      depth++;
+      setDropping(true);
+    };
+    const over = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    };
+    const leave = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDropping(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDropping(false);
+      void addDroppedFolders([...(e.dataTransfer?.files ?? [])]);
+    };
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
 
   const listFocus = route.view === "projects" || route.view === "hidden";
   useShortcut(
@@ -813,6 +888,16 @@ export default function Dashboard() {
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
+          {dropNotice && (
+            <div
+              role="status"
+              className={`flex items-center gap-3 border-b px-5 py-2.5 text-[13.5px] ${dropNotice.tone === "ok" ? "border-ok-line bg-ok-soft" : "border-warn-line bg-warn-soft"}`}
+            >
+              <FolderPlus aria-hidden size={16} className={`shrink-0 ${dropNotice.tone === "ok" ? "text-ok" : "text-warn"}`} />
+              <p className="min-w-0 flex-1 text-fg">{dropNotice.text}</p>
+              <Button variant="plain" size="sm" icon={X} onClick={() => setDropNotice(null)} aria-label="Dismiss" title="Dismiss" />
+            </div>
+          )}
           {/* The Containers page says it in place of its table. */}
           {docker && (docker.state === "stopped" || docker.state === "error") && !dockerDismissed && !(route.view === "containers" && !route.project) && (
             <DockerNotice docker={docker} starting={dockerStarting} onStart={startDocker} onDismiss={() => setDockerDismissed(true)} />
@@ -822,6 +907,14 @@ export default function Dashboard() {
           </main>
         </div>
       </div>
+      {dropping && (
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-6">
+          <div className="flex items-center gap-3 rounded-xl border-2 border-dashed border-brand bg-surface px-6 py-5 text-[15px] text-fg shadow-pop">
+            <FolderPlus aria-hidden size={22} className="text-brand-text" />
+            Drop a folder to add it to your project folders
+          </div>
+        </div>
+      )}
       <StatusBar />
       {picker && (
         <ProjectPicker
