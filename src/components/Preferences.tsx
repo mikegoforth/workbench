@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { CodeXml, LoaderCircle, Palette, RefreshCw, SquareTerminal, TimerReset } from "lucide-react";
-import { editorLabel, RESCAN_INTERVALS, type Preferences as Prefs } from "@/lib/preferences";
+import { CalendarDays, CodeXml, LoaderCircle, Palette, RefreshCw, SquareTerminal, TimerReset } from "lucide-react";
+import { CALENDAR_SOURCES, editorLabel, RESCAN_INTERVALS, type Preferences as Prefs } from "@/lib/preferences";
 import type { AppChoices, PreferencesInfo } from "@/lib/types";
+import ProjectFolders from "./ProjectFolders";
 import { ThemeSetting } from "./ThemeSwitch";
 import { Badge, Panel, Segmented, TextButton } from "./ui";
 import { reloadPreferences, setPreferences, usePreferences } from "./usePreferences";
@@ -20,11 +21,11 @@ async function save(patch: Partial<Prefs>): Promise<PreferencesInfo> {
 }
 
 /**
- * Preferences (in the account menu): the editor and terminal workbench hands projects
- * to, the color theme, and how often projects are rescanned. Each choice
- * saves as soon as it's made.
+ * Preferences (in the account menu): the folders that hold your projects, the
+ * editor and terminal workbench hands projects to, the color theme, and how
+ * often projects are rescanned. Each choice saves as soon as it's made.
  */
-export default function Preferences({ projectsDir }: { projectsDir: string }) {
+export default function Preferences({ onChangeMainFolder, onFoldersChanged }: { onChangeMainFolder: () => void; onFoldersChanged: () => void }) {
   const info = usePreferences();
   const [saving, setSaving] = useState<keyof Prefs | null>(null);
   const [error, setError] = useState<{ key: keyof Prefs; message: string } | null>(null);
@@ -64,9 +65,12 @@ export default function Preferences({ projectsDir }: { projectsDir: string }) {
 
   const editor = info ? editorLabel(info.preferences.editor) : "your editor";
   const rescanItems = RESCAN_INTERVALS.map((r) => ({ id: r.id, label: r.label }));
+  const calendarItems = CALENDAR_SOURCES.map((c) => ({ id: c.id, label: c.label }));
 
   return (
     <div className="flex flex-col gap-4">
+      <ProjectFolders onChangeMain={onChangeMainFolder} onChanged={onFoldersChanged} />
+
       <Panel
         id="prefs-editor"
         title="Editor"
@@ -119,7 +123,7 @@ export default function Preferences({ projectsDir }: { projectsDir: string }) {
         icon={TimerReset}
         description={
           <>
-            How often <span className="font-mono">{projectsDir}</span> is scanned again while Workbench is open. Manual only: when you press{" "}
+            How often your project folders are scanned again while Workbench is open. Manual only: when you press{" "}
             <RefreshCw aria-label="Rescan" size={12} className="inline align-[-1px]" /> in the top bar.
           </>
         }
@@ -133,6 +137,27 @@ export default function Preferences({ projectsDir }: { projectsDir: string }) {
           {saving === "rescan" && <LoaderCircle aria-label="Saving" size={16} className="animate-spin text-brand" />}
         </div>
         {error?.key === "rescan" && (
+          <p role="alert" className="mt-2 text-[13px] text-bad">
+            {error.message}
+          </p>
+        )}
+      </Panel>
+
+      <Panel
+        id="prefs-calendar"
+        title="Dashboard calendar"
+        icon={CalendarDays}
+        description="What the calendar on the right of the Dashboard shows. Work done: the days you committed, across every project, and each day's commits."
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          {info ? (
+            <Segmented label="Dashboard calendar" items={calendarItems} value={info.preferences.calendar} onChange={(id) => choose("calendar", id)} />
+          ) : (
+            <Loading />
+          )}
+          {saving === "calendar" && <LoaderCircle aria-label="Saving" size={16} className="animate-spin text-brand" />}
+        </div>
+        {error?.key === "calendar" && (
           <p role="alert" className="mt-2 text-[13px] text-bad">
             {error.message}
           </p>

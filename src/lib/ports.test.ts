@@ -21,7 +21,15 @@ vi.mock("child_process", async (importOriginal) => {
 vi.mock("./platform", async (importOriginal) => ({ ...(await importOriginal<typeof import("./platform")>()), which: mocks.which }));
 vi.mock("./devenv", () => ({ liveRuns: mocks.liveRuns }));
 vi.mock("./docker", async (importOriginal) => ({ ...(await importOriginal<typeof import("./docker")>()), dockerSnapshot: mocks.dockerSnapshot }));
-vi.mock("./paths", () => ({ projectsDir: () => "/home/me/Projects" }));
+vi.mock("./paths", async () => {
+  const path = await import("path");
+  const root = "/home/me/Projects";
+  const under = (d: string) => {
+    const rel = path.relative(root, d);
+    return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : null;
+  };
+  return { projectRoots: () => [root], displayDir: (d: string) => under(d) ?? d, projectNameOf: (d: string) => under(d)?.split(path.sep)[0] ?? null };
+});
 
 import {
   etimeSeconds,
@@ -436,7 +444,7 @@ describe("listPorts on macOS", () => {
       pid: 77868,
       process: "com.docker.backend",
       startedAt: ago(7200),
-      owner: { kind: "container", project: "amplen", container: "amplen-api-1", image: "amplen/api:dev", stack: "amplen", service: "api", stackDir: "dev" },
+      owner: { kind: "container", project: "amplen", container: "amplen-api-1", image: "amplen/api:dev", stack: "amplen", service: "api", stackDir: "dev", health: null },
       url: "http://localhost:3002",
     });
     expect(row(ports, 5433)?.owner).toMatchObject({ kind: "container", container: "amplen-db-1", service: "db" });
@@ -452,6 +460,23 @@ describe("listPorts on macOS", () => {
     expect(row(ports, 8000)).toMatchObject({ addresses: ["192.168.1.20"], scope: "network", process: "python3", url: null, owner: { kind: "process", project: null } });
   });
 
+  it("doesn't credit a project with a background service that merely started in its folder", async () => {
+    // node (920) in beta/web, under a daemon (919) in beta that detached: its parent is the system.
+    macReplies({
+      ps: { stdout: MAC_PS + "\n  919     1   919 01:00:00 /opt/homebrew/bin/sbx" },
+      cwd: { stdout: "p920\nfcwd\nn/home/me/Projects/beta/web\np919\nfcwd\nn/home/me/Projects/beta\n" },
+    });
+    expect(row((await listPorts()).ports, 5173)?.owner).toEqual({ kind: "process", project: null });
+  });
+
+  it("still credits a dev server run in a terminal: a shell in the project, the terminal outside it", async () => {
+    macReplies({
+      ps: { stdout: MAC_PS + "\n  919   918   919 01:00:00 /bin/zsh\n  918     1   918 01:00:00 /usr/bin/login" },
+      cwd: { stdout: "p920\nfcwd\nn/home/me/Projects/beta/web\np919\nfcwd\nn/home/me/Projects/beta\np918\nfcwd\nn/\n" },
+    });
+    expect(row((await listPorts()).ports, 5173)?.owner).toEqual({ kind: "process", project: "beta" });
+  });
+
   it("adds container ports no listener showed, from Docker", async () => {
     const { ports } = await listPorts();
     expect(row(ports, 6380)).toEqual({
@@ -461,7 +486,7 @@ describe("listPorts on macOS", () => {
       pid: null,
       process: null,
       startedAt: ago(7200),
-      owner: { kind: "container", project: null, container: "redis", image: "redis:7", stack: null, service: null, stackDir: null },
+      owner: { kind: "container", project: null, container: "redis", image: "redis:7", stack: null, service: null, stackDir: null, health: null },
       url: null,
     });
     // An older snapshot without bindings: the port alone, address unknown.
@@ -570,8 +595,8 @@ describe("listPorts on Linux", () => {
     expect(result.source).toBe("lsof");
     expect(row(result.ports, 3000)?.owner).toMatchObject({ kind: "run", project: "alpha" });
     expect(row(result.ports, 5173)?.owner).toEqual({ kind: "process", project: "delta" });
-    expect(readlink).toHaveBeenCalledWith("/proc/99/cwd");
-    expect(readlink).toHaveBeenCalledTimes(1);
+    // Only the process no one else claimed, and its parent (to tell a terminal's dev server from a daemon).
+    expect(readlink.mock.calls.map((c) => c[0])).toEqual(["/proc/99/cwd", "/proc/98/cwd"]);
   });
 
   it("falls back to ss -ltnpH without lsof", async () => {

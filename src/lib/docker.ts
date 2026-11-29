@@ -2,7 +2,7 @@ import { execFile, spawn } from "child_process";
 import { promisify } from "util";
 import fs from "fs";
 import path from "path";
-import { projectsDir } from "./paths";
+import { displayDir, projectNameOf } from "./paths";
 import { dockerApp, dockerManualStart, platform } from "./platform";
 import type {
   ComposeStack,
@@ -146,12 +146,13 @@ interface Snapshot {
   containers: Container[];
 }
 
-/** The workbench project a folder is in (its first path segment under the projects folder). */
+/**
+ * The workbench project a folder is in, by its place under the projects
+ * folders (see projectNameOf: a same-named project in a later folder is
+ * "name (folder)"). Null outside them.
+ */
 export function projectOf(dir: string | null): string | null {
-  if (!dir) return null;
-  const rel = path.relative(projectsDir(), dir);
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
-  return rel.split(path.sep)[0];
+  return dir ? projectNameOf(dir) : null;
 }
 
 // `docker ps` with exact label values, tab-separated. (`docker inspect` can
@@ -577,7 +578,7 @@ export async function projectStacks(project: string, projectDir: string, snap?: 
     if (!stack.fromFiles && stack.files.length > 0) stack.fromFiles = true;
     // Same compose project name, different folder: Compose would treat them as one project.
     const other = containers.find((c) => c.stack === stack.name && c.workingDir && c.workingDir !== stack.absDir);
-    if (other) stack.conflict = path.relative(projectsDir(), other.workingDir!) || other.workingDir;
+    if (other) stack.conflict = displayDir(other.workingDir!);
   }
 
   return [...stacks.values()].sort((a, b) => Number(b.primary) - Number(a.primary) || a.dir.localeCompare(b.dir) || a.name.localeCompare(b.name));

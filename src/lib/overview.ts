@@ -4,7 +4,7 @@ import fs from "fs";
 import path from "path";
 import { simpleGit } from "simple-git";
 import { setupChecks } from "./devenv";
-import { isSelf, projectsDir } from "./paths";
+import { listProjects } from "./paths";
 import { toWebUrl } from "./repoUrl";
 import { CheckState, Overview, OverviewEntry } from "./types";
 
@@ -25,13 +25,9 @@ export interface GitHubRepo {
 type GitHubResult = Record<string, OverviewEntry["github"]>;
 let githubCache: { key: string; at: number; value: GitHubResult; error: string | null } | null = null;
 
-/** Folders directly inside the projects folder: the projects (not dot-folders, not Workbench itself). */
+/** The projects, across every projects folder (see listProjects). */
 export function projectFolders(): { name: string; dir: string }[] {
-  const root = projectsDir();
-  return fs
-    .readdirSync(root, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !isSelf(path.join(root, e.name)))
-    .map((e) => ({ name: e.name, dir: path.join(root, e.name) }));
+  return listProjects().projects.map(({ name, dir }) => ({ name, dir }));
 }
 
 /** The project's github.com repo (from origin, else its first remote) and checked-out branch; null if it isn't on GitHub. */

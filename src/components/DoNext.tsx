@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowDown, CircleAlert, CircleCheck, Code, ExternalLink, LoaderCircle, Network, RefreshCw, ScrollText, ShieldCheck, SquareTerminal, TriangleAlert } from "lucide-react";
+import { ArrowDown, CircleAlert, Code, ExternalLink, LoaderCircle, Network, PartyPopper, RefreshCw, ScrollText, ShieldCheck, SquareTerminal, TriangleAlert, Wrench } from "lucide-react";
 import { nextSteps, type NextStep } from "@/lib/attention";
 import { olderThan, timeAgo } from "@/lib/format";
 import { openInEditor, openInTerminal } from "@/lib/openInEditor";
@@ -9,7 +9,7 @@ import { portNotes } from "@/lib/runningInsights";
 import type { PortsResult } from "@/lib/types";
 import type { Ctx, Item } from "./model";
 import SyncButton from "./SyncButton";
-import { Button, EmptyState, LinkButton, Panel, TextButton } from "./ui";
+import { Button, Card, CardHeader, LinkButton, TextButton } from "./ui";
 import { useAppLabels } from "./usePreferences";
 
 /** Ahead/behind older than this is fetched before it's acted on. */
@@ -21,7 +21,12 @@ const SHOWN = 8;
 /**
  * The Dashboard's list: every open issue across projects, one line each with
  * the one thing to do about it, failures first. The rest of a project is a
- * click on its name away.
+ * click on its name away. No title: it leads the page and the rows say what
+ * it is. Titled Alerts (with View all, to the Alerts page) when it lists
+ * something; untitled "all clear" when it doesn't. A row whose fix isn't a
+ * click here (a diverged branch needs a rebase) has Fix, to the project's
+ * Alerts card. A footer appears only for Pull all, a GitHub caveat, or more
+ * rows than fit.
  */
 export default function DoNext({ ctx, items, ports }: { ctx: Ctx; items: Item[]; ports: PortsResult | null }) {
   const apps = useAppLabels();
@@ -68,33 +73,33 @@ export default function DoNext({ ctx, items, ports }: { ctx: Ctx; items: Item[];
         ? `GitHub as of ${timeAgo(ctx.overview.generatedAt)}`
         : undefined;
 
+  const footer = !!github || behindOnly.length > 1 || steps.length > SHOWN;
+  const nogo = steps.some((s) => s.severity === "nogo");
+
   return (
-    <Panel
-      id="dash-next"
-      title="Do next"
-      description={github}
-      actions={
-        behindOnly.length > 1 ? (
-          <Button size="sm" variant="ghost" icon={pullingAll ? LoaderCircle : ArrowDown} spin={pullingAll} disabled={pullingAll} onClick={pullAll} title="git pull --ff-only in each, one after another">
-            Pull all ({behindOnly.length})
-          </Button>
-        ) : undefined
-      }
-      bodyClassName=""
-    >
+    <Card aria-labelledby={steps.length > 0 ? "dash-next" : undefined} aria-label={steps.length > 0 ? undefined : "Alerts"}>
       {steps.length === 0 ? (
-        <EmptyState icon={CircleCheck} title="Nothing needs you">
-          No failing CI, crashed containers, conflicts, reviews, out-of-sync branches or exposed ports.
-        </EmptyState>
+        <AllClear />
       ) : (
+        <>
+        <CardHeader
+          id="dash-next"
+          title="Alerts"
+          count={steps.length}
+          countTone={nogo ? "bad" : "warn"}
+          actions={<TextButton onClick={() => ctx.actions.go("attention")}>View all</TextButton>}
+        />
         <ul className="divide-y divide-line">
           {steps.slice(0, SHOWN).map((step) => {
             const p = projectOf(step.project);
             const pending = ctx.pending[step.project];
             const error = ctx.errors[step.project] ?? handoffError[step.key];
             const synced = step.reason === "behind" || step.reason === "diverged";
-            // Out of date: fetch first; the row then offers Pull or Rebase on fresh numbers.
+            // Ahead/behind from an old fetch: the row says how old.
             const stale = synced && olderThan(p?.lastFetchedAt, FETCH_STALE_MS);
+            // Fetch first only where fresh numbers lead to the fix (Pull, for a branch that's just behind).
+            // A diverged branch needs a rebase however fresh they are: that's Fix, below the list.
+            const fetchFirst = stale && step.reason === "behind";
             return (
               <li key={step.key} className="flex items-center gap-3 px-5 py-2.5">
                 {step.severity === "nogo" ? (
@@ -118,7 +123,7 @@ export default function DoNext({ ctx, items, ports }: { ctx: Ctx; items: Item[];
                   )}
                 </div>
                 <span className="flex shrink-0 items-center">
-                  {stale ? (
+                  {fetchFirst ? (
                     <Button size="sm" variant="ghost" icon={pending === "fetch" ? LoaderCircle : RefreshCw} spin={pending === "fetch"} disabled={!!pending} onClick={() => ctx.actions.fetch(step.project)} title="git fetch">
                       Fetch
                     </Button>
@@ -129,14 +134,53 @@ export default function DoNext({ ctx, items, ports }: { ctx: Ctx; items: Item[];
               </li>
             );
           })}
-          {steps.length > SHOWN && (
-            <li className="px-5 py-2.5">
-              <TextButton onClick={() => ctx.actions.go("attention")}>{steps.length - SHOWN} more in Needs attention</TextButton>
-            </li>
-          )}
         </ul>
+        </>
       )}
-    </Panel>
+      {footer && (
+        <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-5 py-1.5 text-[12.5px] text-fg-3">
+          {github && <span>{github}</span>}
+          {steps.length > SHOWN && <span>{SHOWN} of {steps.length} shown</span>}
+          {behindOnly.length > 1 && (
+            <Button size="sm" variant="ghost" icon={pullingAll ? LoaderCircle : ArrowDown} spin={pullingAll} disabled={pullingAll} onClick={pullAll} title="git pull --ff-only in each, one after another" className="-mr-2 ml-auto">
+              Pull all ({behindOnly.length})
+            </Button>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// A friendly line for an empty list: one a day, so it doesn't change on every visit.
+const CHEERS = [
+  "Nothing needs you. Go build something fun.",
+  "Every branch in sync, every check green. Nice.",
+  "All quiet. A good moment for that side project.",
+  "Inbox zero, but for code.",
+  "Nothing to fix, nothing to chase. Enjoy it.",
+];
+
+function greeting(hour: number): string {
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  if (hour >= 17 && hour < 22) return "Good evening";
+  return "Up late";
+}
+
+/** Do next with nothing in it: a little celebration, then what was checked. */
+function AllClear() {
+  const now = new Date();
+  const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000);
+  return (
+    <div className="flex flex-col items-center px-4 py-8 text-center">
+      <span className="grid size-12 place-items-center rounded-full bg-ok-soft text-ok motion-safe:animate-cheer">
+        <PartyPopper aria-hidden size={22} strokeWidth={2} />
+      </span>
+      <p className="mt-3 text-[15px] font-medium text-fg">{greeting(now.getHours())}, all clear!</p>
+      <p className="mt-1 text-[13.5px] text-fg-2">{CHEERS[day % CHEERS.length]}</p>
+      <p className="mt-2 max-w-sm text-[12px] text-fg-3">No failing CI, crashed containers, conflicts, reviews, out-of-sync branches or exposed ports.</p>
+    </div>
   );
 }
 
@@ -154,7 +198,7 @@ function StepButton({
   apps: { editor: string; terminal: string };
   onHandoff: (step: NextStep, run: () => Promise<void>) => void;
 }) {
-  // Failing CI: the CI page has the failed runs, their logs and a re-run, so go there rather than to GitHub.
+  // Failing CI: the Checks page has the failed runs, their logs and a re-run, so go there rather than to GitHub.
   if (step.reason === "ci") {
     return (
       <Button size="sm" variant="ghost" icon={ShieldCheck} onClick={() => ctx.actions.showCi(step.project)}>
@@ -195,12 +239,18 @@ function StepButton({
           {apps.terminal}
         </Button>
       );
+    // A rebase isn't a one-click job here: Fix opens the project's Alerts card, where Rebase shows what it will do first.
     case "rebase":
+      return (
+        <Button size="sm" variant="ghost" icon={Wrench} onClick={() => ctx.actions.openTab(step.project, "alerts")} title={`Open ${step.project}'s alerts, where Rebase is`}>
+          Fix
+        </Button>
+      );
     case "push":
       return <SyncButton project={step.project} kind={a.kind} onDone={ctx.actions.replaceProject} quiet />;
     case "ports":
       return (
-        <Button size="sm" variant="ghost" icon={Network} onClick={() => ctx.actions.go("servers")}>
+        <Button size="sm" variant="ghost" icon={Network} onClick={() => ctx.actions.go("ports")}>
           See ports
         </Button>
       );

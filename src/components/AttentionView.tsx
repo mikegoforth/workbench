@@ -103,7 +103,7 @@ function IssueTable({ items, ctx, parked }: { items: Item[]; ctx: Ctx; parked: b
                       variant="ghost"
                       disabled={ctx.pending[p.name] === "park"}
                       onClick={() => a.park(p.name, parked ? null : state.fingerprint)}
-                      title={parked ? "Back to Needs attention" : "Acknowledge: hide these issues until something about them changes"}
+                      title={parked ? "Back to Alerts" : "Acknowledge: hide these issues until something about them changes"}
                     >
                       {parked ? "Unpark" : "Park"}
                     </Button>
@@ -124,7 +124,7 @@ export default function AttentionView({ ctx, items }: { ctx: Ctx; items: Item[] 
   return (
     <>
       <TitleBar
-        title="Needs attention"
+        title="Alerts"
         actions={
           <Button variant="ghost" icon={RefreshCw} spin={ctx.scanning} disabled={ctx.scanning} onClick={ctx.actions.rescan}>
             Refresh

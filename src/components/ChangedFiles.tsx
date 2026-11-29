@@ -5,7 +5,7 @@ import { CircleCheck } from "lucide-react";
 import { groupChanges, isConflict, matchesPath, type ChangeGroup, type ChangeGroupId } from "@/lib/changeGroups";
 import { openInEditor } from "@/lib/openInEditor";
 import type { ChangedFile } from "@/lib/types";
-import { Chip, Count, EmptyState, FilterBar, Panel, ShowAll, TextButton } from "./ui";
+import { Chip, Count, FilterBar, Panel, ShowAll } from "./ui";
 import { useAppLabels } from "./usePreferences";
 
 /** Above this many files the full list gets a path filter. */
@@ -113,16 +113,13 @@ export default function ChangedFiles({
   files,
   truncated = 0,
   limit = 8,
-  onViewAll,
   className = "",
 }: {
   projectName: string;
   files: ChangedFile[];
   truncated?: number;
-  /** Files shown per status group (or in the preview) before "Show all". */
+  /** Files shown per status group before "Show all". */
   limit?: number;
-  /** When set, the panel previews `limit` files and links here instead of expanding. */
-  onViewAll?: () => void;
   className?: string;
 }) {
   const { editor } = useAppLabels();
@@ -132,7 +129,6 @@ export default function ChangedFiles({
   const [expanded, setExpanded] = useState<Set<ChangeGroupId>>(new Set());
   const groups = useMemo(() => groupChanges(files), [files]);
   const total = files.length + truncated;
-  const preview = !!onViewAll;
 
   const open = async (file: string) => {
     setError(null);
@@ -151,36 +147,6 @@ export default function ChangedFiles({
       return next;
     });
 
-  // The preview stays a short flat list, in group order so conflicts lead.
-  if (preview) {
-    const shown = groups.flatMap((g) => g.files).slice(0, limit);
-    return (
-      <Panel
-        id="changes-heading"
-        title="Changed files"
-        count={total}
-        className={className}
-        bodyClassName="p-2"
-        actions={total > limit ? <TextButton onClick={onViewAll}>View all</TextButton> : undefined}
-      >
-        {files.length === 0 ? (
-          <EmptyState icon={CircleCheck} title="Working tree is clean" />
-        ) : (
-          <ul>
-            {shown.map((file) => (
-              <FileRow key={fileKey(file)} file={file} onOpen={open} editor={editor} />
-            ))}
-          </ul>
-        )}
-        {error && (
-          <p role="alert" className="px-2 pt-2 text-[13px] font-medium text-bad">
-            {error}
-          </p>
-        )}
-      </Panel>
-    );
-  }
-
   const filtering = files.length > FILTER_FROM;
   const visible: ChangeGroup[] = groups
     .filter((g) => only.size === 0 || only.has(g.id))
@@ -198,7 +164,11 @@ export default function ChangedFiles({
       bodyClassName=""
     >
       {files.length === 0 ? (
-        <EmptyState icon={CircleCheck} title="Working tree is clean" />
+        // One line: on the Code tab, the history below is what's left to see.
+        <p className="flex items-center gap-2.5 px-5 py-3.5 text-[13.5px] text-fg-2">
+          <CircleCheck aria-hidden size={16} strokeWidth={2.25} className="text-ok" />
+          Working tree is clean.
+        </p>
       ) : (
         <>
           {filtering && (

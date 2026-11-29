@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Pause, Play, ScrollText } from "lucide-react";
 import type { ContainerLogLine, ContainerLogs as LogsData } from "@/lib/types";
-import { Button, Chip, EmptyState, FilterBar, Panel } from "./ui";
+import { Button, Chip, EmptyState, FilterBar } from "./ui";
 
 const POLL_MS = 2000;
 const MAX_LINES = 5000;
@@ -30,6 +30,11 @@ function clock(ts: string) {
 }
 
 /** Output from every container of a project, merged by time, following new lines. */
+/**
+ * A project's container logs, merged, for the logs drawer at the bottom of its
+ * page: filter, containers, timestamps and pause in one row, then the lines,
+ * filling the drawer. Polls every 2 seconds while it's open (it's only mounted then).
+ */
 export default function ContainerLogs({ projectName }: { projectName: string }) {
   const [meta, setMeta] = useState<Pick<LogsData, "containers" | "docker"> | null>(null);
   const [lines, setLines] = useState<ContainerLogLine[]>([]);
@@ -109,32 +114,8 @@ export default function ContainerLogs({ projectName }: { projectName: string }) 
   const daemonDown = meta && meta.docker.state !== "running";
 
   return (
-    <Panel
-      id="logs-heading"
-      title="Container logs"
-      description={containers.length ? `${containers.length} container${containers.length === 1 ? "" : "s"} · newest at the bottom` : undefined}
-      bodyClassName=""
-      actions={
-        <>
-          <Chip active={showTime} onClick={() => setTimeChoice(!showTime)}>
-            Timestamps
-          </Chip>
-          <Button
-            size="sm"
-            variant={follow ? "secondary" : "primary"}
-            icon={follow ? Pause : Play}
-            onClick={() => {
-              atBottom.current = true;
-              setFollow((v) => !v);
-            }}
-            title={follow ? "Stop fetching new lines" : "Fetch new lines every 2 seconds"}
-          >
-            {follow ? "Pause" : "Follow"}
-          </Button>
-        </>
-      }
-    >
-      <FilterBar value={query} onChange={setQuery} placeholder="Filter lines">
+    <div className="flex h-full min-h-0 flex-col">
+      <FilterBar value={query} onChange={setQuery} placeholder="Filter lines" className="border-b border-line py-2!">
         {containers.map((c) => {
           // Say so when a container isn't simply running.
           const note = c.state === "running" ? (c.health === "unhealthy" ? "unhealthy" : null) : c.state;
@@ -146,6 +127,22 @@ export default function ContainerLogs({ projectName }: { projectName: string }) 
             </Chip>
           );
         })}
+        <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+        <Chip active={showTime} onClick={() => setTimeChoice(!showTime)}>
+          Timestamps
+        </Chip>
+        <Button
+          size="sm"
+          variant={follow ? "secondary" : "primary"}
+          icon={follow ? Pause : Play}
+          onClick={() => {
+            atBottom.current = true;
+            setFollow((v) => !v);
+          }}
+          title={follow ? "Stop fetching new lines" : "Fetch new lines every 2 seconds"}
+        >
+          {follow ? "Pause" : "Follow"}
+        </Button>
       </FilterBar>
       {error ? (
         <p className="px-5 py-3.5 text-[13px] font-medium text-bad">{error}</p>
@@ -164,7 +161,7 @@ export default function ContainerLogs({ projectName }: { projectName: string }) 
             const el = e.currentTarget;
             atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
           }}
-          className="h-[min(68vh,720px)] overflow-auto rounded-b-lg bg-term py-2 font-mono text-[12px] leading-[1.55] text-term-fg"
+          className="min-h-0 flex-1 overflow-auto bg-term py-2 font-mono text-[12px] leading-[1.55] text-term-fg"
         >
           {shown.length === 0 ? (
             <p className="px-5 py-2.5 text-[#9aa0a6]">{lines.length ? "No lines match the filter." : "No output yet."}</p>
@@ -187,6 +184,6 @@ export default function ContainerLogs({ projectName }: { projectName: string }) 
           )}
         </div>
       )}
-    </Panel>
+    </div>
   );
 }

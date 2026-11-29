@@ -55,27 +55,28 @@ describe("GET /api/readme", () => {
     expect(body.truncated).toBe(true);
   });
 
-  it("404s when the project has no README", async () => {
+  it("answers null when the project has no README", async () => {
     const res = await GET(get("?project=bare"));
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "No README" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toBeNull();
   });
 
   it.skipIf(!symlinks)("won't follow a README symlink out of the project", async () => {
     const res = await GET(get("?project=sneaky"));
-    expect(res.status).toBe(404);
-    expect(JSON.stringify(await res.json())).not.toContain("PRIVATE KEY");
+    const body = await res.json();
+    expect(body).toBeNull();
+    expect(JSON.stringify(body)).not.toContain("PRIVATE KEY");
   });
 
-  it("404s (rather than crashing) when the README is a folder", async () => {
+  it("answers null (rather than crashing) when the README is a folder", async () => {
     const res = await GET(get("?project=folder"));
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "No README" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toBeNull();
   });
 
   it.skipIf(!symlinks)("refuses a README symlink into another project", async () => {
     // linked/README.md -> alpha/README.md leaves the "linked" project.
-    expect((await GET(get("?project=linked"))).status).toBe(404);
+    expect(await (await GET(get("?project=linked"))).json()).toBeNull();
   });
 
   it("refuses a non-localhost Host", async () => {

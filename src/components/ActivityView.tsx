@@ -18,7 +18,7 @@ export default function ActivityView({ ctx, items }: { ctx: Ctx; items: Item[] }
 
   return (
     <>
-      <TitleBar title="Activity" />
+      <TitleBar title="Commits" />
       <PageBody>
         <p className="mb-4 text-[13.5px] text-fg-2">The most recent commit in each project, newest first and grouped by day. Hidden projects are left out.</p>
         <Card>

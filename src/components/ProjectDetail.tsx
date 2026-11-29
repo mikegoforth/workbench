@@ -20,19 +20,20 @@ import type { StripState } from "@/lib/attention";
 import { openInEditor, openInTerminal } from "@/lib/openInEditor";
 import { repoHostLabel } from "@/lib/repoUrl";
 import { projectStatus } from "@/lib/status";
-import type { OverviewEntry, ProjectInfo, TodoItem } from "@/lib/types";
+import type { ProjectInfo, TodoItem } from "@/lib/types";
 import { useShortcut } from "@/lib/useShortcut";
 import AttentionPanel from "./AttentionPanel";
 import ChangedFiles from "./ChangedFiles";
 import ContainerLogs from "./ContainerLogs";
 import { LifecycleButton, RunPanel, useDevStatus } from "./DevEnvironment";
+import { serviceState } from "./Docker";
 import GitHubPanel from "./GitHubPanel";
-import HistoryPanel, { RecentCommits } from "./HistoryPanel";
+import HistoryPanel from "./HistoryPanel";
+import LogsDrawer, { drawerLeftOpen } from "./LogsDrawer";
 import ResumeSummary from "./ResumeSummary";
-import { Badge, Button, CiBadge, Menu, PageBody, Panel, PropertyList, StatusIcon, TabPanel, Tabs, TabStrip, TitleBar, type MenuItem, type TabItem } from "./ui";
-import type { DetailTab } from "./model";
+import { Badge, Button, Menu, PageBody, Panel, StatusIcon, TabPanel, Tabs, TabStrip, TitleBar, type MenuItem, type TabItem } from "./ui";
+import { TAB_OF, type DetailTab, type DetailTarget } from "./model";
 import ReadmePanel from "./ReadmePanel";
-import ScriptsPanel from "./ScriptsPanel";
 import { useAppLabels } from "./usePreferences";
 import { useRemoteSync } from "./useRemoteSync";
 
@@ -43,6 +44,23 @@ async function saveNotes(projectName: string, notes: string, todos: TodoItem[]) 
     body: JSON.stringify({ projectName, notes, todos }),
   });
   if (!res.ok) throw new Error("Couldn't save notes");
+}
+
+/** The card a section link scrolls to: its heading's id. */
+const SECTION_HEADING: Partial<Record<DetailTarget, string>> = {
+  alerts: "attention-heading",
+  github: "github-heading",
+  dev: "run-heading",
+  history: "history-heading",
+};
+
+/** Scroll the page so a card sits just under the sticky title bar and tabs. */
+function scrollToCard(headingId: string) {
+  const card = document.getElementById(headingId)?.closest("section");
+  const main = card?.closest("main");
+  if (!card || !main) return;
+  const sticky = main.querySelector<HTMLElement>(".sticky")?.offsetHeight ?? 0;
+  main.scrollTo({ top: card.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - sticky - 16 });
 }
 
 function Banner({ children }: { children: ReactNode }) {
@@ -56,8 +74,6 @@ function Banner({ children }: { children: ReactNode }) {
 export default function ProjectDetail({
   project,
   state,
-  entry,
-  overviewLoaded,
   tab,
   onTab,
   onBack,
@@ -74,10 +90,9 @@ export default function ProjectDetail({
 }: {
   project: ProjectInfo;
   state: StripState;
-  entry?: OverviewEntry;
-  overviewLoaded: boolean;
-  tab: DetailTab;
-  onTab: (tab: DetailTab) => void;
+  /** The tab to show, or a section on one (Logs, History, README…) to scroll to. */
+  tab: DetailTarget;
+  onTab: (tab: DetailTarget) => void;
   onBack: () => void;
   /** The page Back returns to. */
   backLabel: string;
@@ -95,8 +110,10 @@ export default function ProjectDetail({
   const [notes, setNotes] = useState(project.notes || "");
   const [todos, setTodos] = useState<TodoItem[]>(project.todos || []);
   const [newTodo, setNewTodo] = useState("");
-  // Notes save on blur: "Saving…", then a brief "Saved".
+  // Notes save on blur, todos as you change them: "Saving…", then a brief "Saved",
+  // on the card that saved (they're stored together, but shown apart).
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [saveSource, setSaveSource] = useState<"notes" | "todos">("notes");
   const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(savedTimer.current), []);
   const [notesFocused, setNotesFocused] = useState(false);
@@ -126,7 +143,6 @@ export default function ProjectDetail({
 
   const isGit = project.isGitRepo;
   const status = projectStatus(state);
-  const gh = entry?.github;
   const onGitHub = !!project.repoUrl && repoHostLabel(project.repoUrl) === "GitHub";
   const behind = project.aheadBehind?.behind ?? 0;
   const ahead = project.aheadBehind?.ahead ?? 0;
@@ -135,8 +151,9 @@ export default function ProjectDetail({
   const historyKey = `${project.branch}|${project.lastCommitDate}|${ahead}|${behind}|${project.lastFetchedAt}`;
   const notesOpen = notesFocused || notes.length > 0;
 
-  const persist = async (nextNotes: string, nextTodos: TodoItem[]) => {
+  const persist = async (nextNotes: string, nextTodos: TodoItem[], source: "notes" | "todos") => {
     clearTimeout(savedTimer.current);
+    setSaveSource(source);
     setSaveState("saving");
     setNotesError(null);
     try {
@@ -152,7 +169,7 @@ export default function ProjectDetail({
 
   const updateTodos = (updated: TodoItem[]) => {
     setTodos(updated);
-    persist(notes, updated);
+    persist(notes, updated, "todos");
   };
 
   const addTodo = () => {
@@ -163,8 +180,8 @@ export default function ProjectDetail({
 
   // ---- Title bar ----
 
+  // The repo's link is under the title, so it isn't in here too.
   const more: MenuItem[] = [];
-  if (project.repoUrl) more.push({ label: `View on ${repoHostLabel(project.repoUrl)}`, icon: ExternalLink, href: project.repoUrl });
   if (state.fingerprint) {
     more.push(
       state.parked
@@ -195,7 +212,8 @@ export default function ProjectDetail({
           Fetch
         </Button>
       )}
-      {sync.enabled && behind > 0 && (
+      {/* Pull only fast-forwards: a branch with commits of its own to push needs Rebase (in Alerts) instead. */}
+      {sync.enabled && behind > 0 && ahead === 0 && (
         <Button variant="ghost" icon={pullPending ? LoaderCircle : ArrowDown} spin={pullPending} onClick={onPull} disabled={sync.fetching || pullPending} title="git pull --ff-only: only fast-forwards, never merges">
           Pull {behind}
         </Button>
@@ -204,142 +222,140 @@ export default function ProjectDetail({
     </>
   );
 
+  // The project (Details: GitHub, where you left off, notes, what runs), the
+  // code (changes, then history; git projects only), and the README. Container
+  // logs are in a drawer along the bottom, on every tab.
   const tabs: TabItem<DetailTab>[] = [
     { id: "details", label: "Details" },
-    ...(isGit ? [{ id: "changes" as const, label: "Changes", count: changed || undefined }] : []),
-    { id: "dev", label: "Dev environment" },
-    // Until the status arrives, trust a link straight to the Logs tab.
-    ...((dev.status ? dev.status.stacks.some((st) => st.services.some((sv) => sv.container)) : tab === "logs")
-      ? [{ id: "logs" as const, label: "Logs" }]
-      : []),
-    ...(isGit ? [{ id: "history" as const, label: "History" }] : []),
-    ...(onGitHub ? [{ id: "github" as const, label: "GitHub" }] : []),
+    ...(isGit ? [{ id: "code" as const, label: "Code", count: changed || undefined }] : []),
     { id: "readme", label: "README" },
   ];
-  const activeTab = tabs.some((t) => t.id === tab) ? tab : "details";
-
-  // ---- Details ----
-
-  // Branch, upstream, working tree and last commit are in the summary above;
-  // status and the dev server are in the title bar.
-  const detailRows: { label: string; value: ReactNode }[] = [
-    { label: "Location", value: <span className="font-mono text-[12.5px]">{project.path}</span> },
-  ];
-  if (project.repoUrl) {
-    detailRows.push({
-      label: "Repository",
-      value: (
-        <a href={project.repoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-text hover:underline">
-          {project.repoUrl.replace(/^https?:\/\//, "")}
-          <ExternalLink aria-hidden size={13} />
-        </a>
-      ),
-    });
+  const wanted = TAB_OF[tab];
+  const activeTab = tabs.some((t) => t.id === wanted) ? wanted : "details";
+  // Until the status arrives, trust a link straight to the logs.
+  const containers = (dev.status?.stacks ?? []).flatMap((st) => st.services.filter((sv) => sv.container));
+  const hasContainers = dev.status ? containers.length > 0 : tab === "logs";
+  const upCount = containers.filter((sv) => serviceState(sv).up).length;
+  // The logs drawer: open when a link asks for the logs, or when you left it open.
+  const [logsOpen, setLogsOpen] = useState(() => tab === "logs" || drawerLeftOpen());
+  const [seenTab, setSeenTab] = useState(tab);
+  if (tab !== seenTab) {
+    setSeenTab(tab);
+    if (tab === "logs") setLogsOpen(true);
   }
-  if (gh) {
-    detailRows.push({
-      label: "CI",
-      value: (
-        <span className="inline-flex flex-wrap items-center gap-2">
-          <CiBadge github={gh} loaded={overviewLoaded} />
-          {/* Only link to checks that exist. */}
-          {gh.ci && gh.ciUrl && (
-            <a href={gh.ciUrl} target="_blank" rel="noopener noreferrer" className="text-brand-text hover:underline">
-              Checks
-            </a>
-          )}
-        </span>
-      ),
-    });
-    detailRows.push({
-      label: "Pull requests",
-      value: (
-        <span>
-          {gh.openPullRequests} open
-          {gh.reviewRequested > 0 && <span className="ml-2 font-medium text-warn">{gh.reviewRequested} awaiting your review</span>}
-        </span>
-      ),
-    });
-  }
+
+  // A link to a section opens its tab scrolled to it. The cards above it (stacks,
+  // scripts) and the section itself load on their own and change size, so it's
+  // kept in place as they do: until you scroll yourself, for 3 seconds at most.
+  const section = activeTab === wanted ? SECTION_HEADING[tab] : undefined;
+  useEffect(() => {
+    if (!section) return;
+    const main = document.querySelector("main");
+    const panel = main?.querySelector('[role="tabpanel"]');
+    let held = true;
+    const pin = () => held && scrollToCard(section);
+    const frame = requestAnimationFrame(pin);
+    const resize = new ResizeObserver(pin);
+    if (panel) resize.observe(panel);
+    const release = () => {
+      held = false;
+      resize.disconnect();
+    };
+    const timer = setTimeout(release, 3000);
+    const events = ["wheel", "touchmove", "keydown", "mousedown"] as const;
+    for (const e of events) main?.addEventListener(e, release, { passive: true });
+    return () => {
+      release();
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      for (const e of events) main?.removeEventListener(e, release);
+    };
+  }, [section]);
+
+  const saved = (source: "notes" | "todos") => (
+    <span aria-live="polite" className="text-[12.5px] text-fg-3">
+      {saveSource === source && (saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : "")}
+    </span>
+  );
+  const saveError = (source: "notes" | "todos") =>
+    notesError && saveSource === source ? (
+      <p role="alert" className="mt-2 text-[12.5px] font-medium text-bad">
+        {notesError}
+      </p>
+    ) : null;
 
   const notesCard = (
+    <Panel id="notes-heading" title="Notes" actions={saved("notes")} bodyClassName="p-4">
+      <textarea
+        id="project-notes"
+        aria-labelledby="notes-heading"
+        value={notes}
+        // One line until it's in use, so an empty note doesn't take the page's best spot.
+        rows={notesOpen ? 6 : 1}
+        onChange={(e) => setNotes(e.target.value)}
+        onFocus={() => setNotesFocused(true)}
+        onBlur={(e) => {
+          setNotesFocused(false);
+          if (e.target.value !== (project.notes || "")) persist(e.target.value, todos, "notes");
+        }}
+        className={`block w-full rounded border border-line bg-surface px-3 text-[13.5px] leading-relaxed text-fg focus:border-brand focus:ring-1 focus:ring-brand focus:outline-none ${
+          notesOpen ? "resize-y py-2" : "h-8 resize-none overflow-hidden py-1"
+        }`}
+        placeholder={notesOpen ? "Where did you leave off? What's next?" : "Add a note…"}
+      />
+      {saveError("notes")}
+    </Panel>
+  );
+
+  const todosCard = (
     <Panel
-      id="notes-heading"
-      title="Notes and todos"
-      actions={
-        <span aria-live="polite" className="text-[12.5px] text-fg-3">
-          {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : ""}
-        </span>
-      }
-      bodyClassName="grid grid-cols-1 md:grid-cols-2 md:divide-x divide-line max-md:divide-y"
+      id="todos-heading"
+      title="Todos"
+      description={todos.length > 0 ? `${pendingTodos} of ${todos.length} open` : undefined}
+      actions={saved("todos")}
+      bodyClassName="flex flex-col p-4"
     >
-      <div className="p-4">
-        <label htmlFor="project-notes" className="mb-1.5 block text-[12.5px] font-medium text-fg-2">
-          Notes
-        </label>
-        <textarea
-          id="project-notes"
-          value={notes}
-          // One line until it's in use, so an empty note doesn't take the page's best spot.
-          rows={notesOpen ? 6 : 1}
-          onChange={(e) => setNotes(e.target.value)}
-          onFocus={() => setNotesFocused(true)}
-          onBlur={(e) => {
-            setNotesFocused(false);
-            if (e.target.value !== (project.notes || "")) persist(e.target.value, todos);
-          }}
-          className={`block w-full rounded border border-line bg-surface px-3 text-[13.5px] leading-relaxed text-fg focus:border-brand focus:ring-1 focus:ring-brand focus:outline-none ${
-            notesOpen ? "resize-y py-2" : "h-8 resize-none overflow-hidden py-1"
-          }`}
-          placeholder={notesOpen ? "Where did you leave off? What's next?" : "Add a note…"}
+      {todos.length > 0 ? (
+        <ul className="-mx-1 mb-3 max-h-96 overflow-y-auto">
+          {todos.map((todo) => (
+            <li key={todo.id} className="group flex items-center gap-2.5 rounded px-1 py-1 hover:bg-hover">
+              <input
+                type="checkbox"
+                checked={todo.done}
+                onChange={() => updateTodos(todos.map((t) => (t.id === todo.id ? { ...t, done: !t.done } : t)))}
+                aria-label={`Mark "${todo.text}" ${todo.done ? "open" : "done"}`}
+                className="size-4 shrink-0 accent-brand"
+              />
+              <span className={`min-w-0 flex-1 text-[13.5px] ${todo.done ? "text-fg-3 line-through" : "text-fg"}`}>{todo.text}</span>
+              <Button
+                size="sm"
+                variant="plain"
+                icon={X}
+                onClick={() => updateTodos(todos.filter((t) => t.id !== todo.id))}
+                aria-label={`Remove "${todo.text}"`}
+                className="opacity-100 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mb-3 text-[13px] text-fg-3">No todos yet.</p>
+      )}
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={newTodo}
+          onChange={(e) => setNewTodo(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && addTodo()}
+          aria-label="New todo"
+          placeholder="Add a todo"
+          className="h-8 min-w-0 flex-1 rounded border border-line bg-surface px-3 text-[13.5px] text-fg focus:border-brand focus:ring-1 focus:ring-brand focus:outline-none"
         />
-        {notesError && <p className="mt-2 text-[12.5px] font-medium text-bad">{notesError}</p>}
+        <Button icon={Plus} onClick={addTodo} disabled={!newTodo.trim()}>
+          Add
+        </Button>
       </div>
-      <div className="flex min-w-0 flex-col p-4">
-        <p className="mb-1.5 text-[12.5px] font-medium text-fg-2">
-          Todos {todos.length > 0 && <span className="font-normal text-fg-3">· {pendingTodos} of {todos.length} open</span>}
-        </p>
-        {todos.length > 0 ? (
-          <ul className="-mx-1 mb-2 max-h-52 overflow-y-auto">
-            {todos.map((todo) => (
-              <li key={todo.id} className="group flex items-center gap-2.5 rounded px-1 py-1 hover:bg-hover">
-                <input
-                  type="checkbox"
-                  checked={todo.done}
-                  onChange={() => updateTodos(todos.map((t) => (t.id === todo.id ? { ...t, done: !t.done } : t)))}
-                  aria-label={`Mark "${todo.text}" ${todo.done ? "open" : "done"}`}
-                  className="size-4 shrink-0 accent-brand"
-                />
-                <span className={`min-w-0 flex-1 text-[13.5px] ${todo.done ? "text-fg-3 line-through" : "text-fg"}`}>{todo.text}</span>
-                <Button
-                  size="sm"
-                  variant="plain"
-                  icon={X}
-                  onClick={() => updateTodos(todos.filter((t) => t.id !== todo.id))}
-                  aria-label={`Remove "${todo.text}"`}
-                  className="opacity-100 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mb-2 text-[13px] text-fg-3">No todos yet.</p>
-        )}
-        <div className="mt-auto flex gap-2">
-          <input
-            type="text"
-            value={newTodo}
-            onChange={(e) => setNewTodo(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addTodo()}
-            aria-label="New todo"
-            placeholder="Add a todo"
-            className="h-8 min-w-0 flex-1 rounded border border-line bg-surface px-3 text-[13.5px] text-fg focus:border-brand focus:ring-1 focus:ring-brand focus:outline-none"
-          />
-          <Button icon={Plus} onClick={addTodo} disabled={!newTodo.trim()}>
-            Add
-          </Button>
-        </div>
-      </div>
+      {saveError("todos")}
     </Panel>
   );
 
@@ -364,77 +380,51 @@ export default function ProjectDetail({
     </span>
   );
 
-  return (
-    <Tabs label="Project sections" tabs={tabs} value={activeTab} onChange={onTab} shortcuts>
-      <div className="sticky top-0 z-20">
-        <TitleBar title={project.name} onBack={onBack} backLabel={`Back to ${backLabel}`} status={titleStatus} actions={actions} />
-        <TabStrip />
-      </div>
-      <PageBody>
-        {(openError || stripError || sync.error) && <Banner>{openError ?? stripError ?? sync.error}</Banner>}
+  // Where it lives, under the name on every tab: the folder, and the repo on the web (or that it isn't one).
+  const where = (
+    <>
+      <span className="font-mono break-all" title="Project folder">
+        {project.path}
+      </span>
+      {project.repoUrl ? (
+        <a
+          href={project.repoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`Open on ${repoHostLabel(project.repoUrl)} (G)`}
+          className="inline-flex items-center gap-1 text-brand-text hover:underline"
+        >
+          {project.repoUrl.replace(/^https?:\/\/[^/]+\//, "")} on {repoHostLabel(project.repoUrl)}
+          <ExternalLink aria-hidden size={12} />
+        </a>
+      ) : (
+        !isGit && <span>Not a git repository</span>
+      )}
+    </>
+  );
 
-        <TabPanel id={activeTab}>
-
-        {activeTab === "details" && (
-          <div className="space-y-6">
-            <ResumeSummary
-              project={project}
-              dev={dev}
-              historyKey={historyKey}
-              fetching={sync.fetching}
-              onFetch={sync.enabled && !pullPending ? sync.fetchRemote : undefined}
-              onChanges={() => onTab("changes")}
-              onHistory={() => onTab("history")}
-            />
-            {/* DOM order is reading order: on a phone, attention and Run come right after the summary. */}
-            <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-              <div className="min-w-0 space-y-6">
-                <AttentionPanel
+  const body = (
+    <>
+      {activeTab === "details" && (
+        <div className="space-y-6">
+          {/* Grouped by purpose. Left, the project: where it stands, what needs fixing, what runs (setup problems sit
+              right above the Start they affect). Right, yours: notes and todos, in a column like the Dashboard's
+              calendar on wide screens; below the rest on narrower ones. */}
+          <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+            <div className="flex min-w-0 flex-1 flex-col gap-6">
+              {onGitHub && <GitHubPanel projectName={project.name} />}
+              {/* Git only: the folder, and that it isn't a repo, are under the title. */}
+              {isGit && (
+                <ResumeSummary
                   project={project}
-                  state={state}
-                  dev={dev}
-                  pullPending={pullPending}
-                  onPull={onPull}
-                  onLogs={() => onTab("logs")}
-                  onChanges={isGit ? () => onTab("changes") : undefined}
-                  onUpdate={onUpdate}
+                  historyKey={historyKey}
+                  fetching={sync.fetching}
+                  onFetch={sync.enabled && !pullPending ? sync.fetchRemote : undefined}
+                  onChanges={() => onTab("changes")}
+                  onHistory={() => onTab("history")}
                 />
-                <RunPanel dev={dev} dockerStarting={dockerStarting} onStartDocker={onStartDocker} />
-                {isGit && notesCard}
-              </div>
-              <div className="min-w-0 space-y-6">
-                {/* Without git there's nothing else for this column, so notes go here. */}
-                {!isGit && notesCard}
-                {isGit && (
-                  <ChangedFiles
-                    projectName={project.name}
-                    files={project.files ?? []}
-                    truncated={project.filesTruncated}
-                    limit={6}
-                    onViewAll={() => onTab("changes")}
-                  />
-                )}
-                {isGit && <RecentCommits projectName={project.name} repoUrl={project.repoUrl} refreshKey={historyKey} onViewAll={() => onTab("history")} />}
-                {/* Without git, the summary already says everything this would. */}
-                {isGit && (
-                  <Panel id="details-heading" title="Project details" bodyClassName="">
-                    <PropertyList rows={detailRows} />
-                  </Panel>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === "changes" && (
-          <ChangedFiles projectName={project.name} files={project.files ?? []} truncated={project.filesTruncated} limit={100} />
-        )}
-
-        {activeTab === "dev" && (
-          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-            <RunPanel dev={dev} dockerStarting={dockerStarting} onStartDocker={onStartDocker} />
-            <div className="min-w-0 space-y-6">
-              <ScriptsPanel projectName={project.name} onActivity={onActivity} />
+              )}
+              {/* Only when something needs fixing; the summary covers uncommitted work. */}
               <AttentionPanel
                 project={project}
                 state={state}
@@ -445,19 +435,41 @@ export default function ProjectDetail({
                 onChanges={isGit ? () => onTab("changes") : undefined}
                 onUpdate={onUpdate}
               />
+              <RunPanel dev={dev} dockerStarting={dockerStarting} onStartDocker={onStartDocker} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-6 xl:w-80 xl:shrink-0">
+              {notesCard}
+              {todosCard}
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {activeTab === "logs" && <ContainerLogs projectName={project.name} />}
+      {activeTab === "readme" && <ReadmePanel projectName={project.name} repoUrl={project.repoUrl} />}
 
-        {activeTab === "history" && <HistoryPanel projectName={project.name} repoUrl={project.repoUrl} refreshKey={historyKey} />}
+      {activeTab === "code" && (
+        <div className="space-y-6">
+          <ChangedFiles projectName={project.name} files={project.files ?? []} truncated={project.filesTruncated} limit={100} />
+          <HistoryPanel projectName={project.name} repoUrl={project.repoUrl} refreshKey={historyKey} />
+        </div>
+      )}
 
-        {activeTab === "github" && <GitHubPanel projectName={project.name} />}
+    </>
+  );
 
-        {activeTab === "readme" && <ReadmePanel projectName={project.name} repoUrl={project.repoUrl} />}
+  return (
+    // A column the height of the window at least, so the logs drawer sits at the bottom even on a short page.
+    <Tabs label="Project sections" tabs={tabs} value={activeTab} onChange={onTab} shortcuts className="flex min-h-full flex-col">
+      <div className="sticky top-0 z-20">
+        <TitleBar title={project.name} onBack={onBack} backLabel={`Back to ${backLabel}`} status={titleStatus} subtitle={where} actions={actions} />
+        {/* One tab (a folder that isn't a git repo) needs no strip. */}
+        {tabs.length > 1 && <TabStrip />}
+      </div>
+      <PageBody className="flex-1">
+        {(openError || stripError || sync.error) && <Banner>{openError ?? stripError ?? sync.error}</Banner>}
 
-        </TabPanel>
+        {/* Without a strip (one tab) there's no tab panel either: React Aria needs the strip's tab ids. */}
+        {tabs.length > 1 ? <TabPanel id={activeTab}>{body}</TabPanel> : body}
 
         {/* Keyboard hints: only where there's a keyboard to use them. */}
         <p className="mt-6 hidden text-[12px] text-fg-3 sm:block">
@@ -471,6 +483,16 @@ export default function ProjectDetail({
           · <span className="font-mono">J</span>/<span className="font-mono">K</span> next / previous project · <span className="font-mono">Esc</span> back
         </p>
       </PageBody>
+      {hasContainers && (
+        <LogsDrawer
+          title="Container logs"
+          summary={dev.status ? `${containers.length} container${containers.length === 1 ? "" : "s"}, ${upCount} running` : undefined}
+          open={logsOpen}
+          onOpenChange={setLogsOpen}
+        >
+          <ContainerLogs projectName={project.name} />
+        </LogsDrawer>
+      )}
     </Tabs>
   );
 }

@@ -3,7 +3,7 @@ import path from "path";
 import { simpleGit } from "simple-git";
 import { NotesData, ProjectInfo } from "./types";
 import { readNotes } from "./notes";
-import { isSelf, projectsDir } from "./paths";
+import { listProjects, projectsDir, resolveProjectDir } from "./paths";
 import { readSettings } from "./settings";
 import { toWebUrl } from "./repoUrl";
 
@@ -11,7 +11,6 @@ import { toWebUrl } from "./repoUrl";
 const MAX_FILES = 200;
 
 interface ScanContext {
-  root: string;
   notes: NotesData;
   hidden: Set<string>;
   parked: Record<string, string>;
@@ -19,7 +18,7 @@ interface ScanContext {
 
 const loadContext = (): ScanContext => {
   const settings = readSettings();
-  return { root: projectsDir(), notes: readNotes(), hidden: new Set(settings.hiddenProjects), parked: settings.parked };
+  return { notes: readNotes(), hidden: new Set(settings.hiddenProjects), parked: settings.parked };
 };
 
 /** When this repo last fetched, from .git/FETCH_HEAD's mtime. */
@@ -34,9 +33,10 @@ function lastFetchedAt(dir: string): string | null {
 /** Everything the dashboard shows for one project folder. */
 export async function scanProject(
   name: string,
-  ctx: ScanContext = loadContext()
+  ctx: ScanContext = loadContext(),
+  // Whichever projects folder has it (the first, if more than one does).
+  fullPath: string = resolveProjectDir(name) ?? path.join(projectsDir(), name)
 ): Promise<ProjectInfo> {
-  const fullPath = path.join(ctx.root, name);
   const isGitRepo = fs.existsSync(path.join(fullPath, ".git"));
 
   const project: ProjectInfo = {
@@ -96,14 +96,10 @@ export async function scanProject(
   return project;
 }
 
-/** Every project in the projects folder, most recently committed first. */
+/** Every project in the projects folders, most recently committed first. */
 export async function scanAll(): Promise<ProjectInfo[]> {
   const ctx = loadContext();
-  const dirs = fs
-    .readdirSync(ctx.root, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !isSelf(path.join(ctx.root, e.name)));
-
-  const projects = await Promise.all(dirs.map((dir) => scanProject(dir.name, ctx)));
+  const projects = await Promise.all(listProjects().projects.map((p) => scanProject(p.name, ctx, p.dir)));
 
   // Sort by last commit date (most recent first), non-git repos at end
   projects.sort((a, b) => {

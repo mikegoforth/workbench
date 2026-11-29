@@ -146,7 +146,7 @@ export interface ContainerRow {
   ports: number[];
   /** Compose service, if Compose created it. */
   service: string | null;
-  /** Why it needs a look, by the same rules as Needs attention; null if it doesn't. */
+  /** Why it needs a look, by the same rules as Alerts; null if it doesn't. */
   problem: ContainerProblem["kind"] | null;
 }
 
@@ -353,6 +353,26 @@ export interface PullRequests {
 
 export type PullRequestsErrorReason = "missing" | "signed-out" | "rate-limited" | "failed";
 
+// ---- Work done (/api/work) ----
+
+/** One of your commits, for the Dashboard's calendar. */
+export interface WorkEntry {
+  project: string;
+  /** Abbreviated hash. */
+  hash: string;
+  /** Author date, ISO 8601 with its offset. */
+  at: string;
+  subject: string;
+}
+
+export interface WorkLog {
+  /** The start of the window asked for, ISO 8601. */
+  since: string;
+  /** Newest first. */
+  entries: WorkEntry[];
+  generatedAt: string;
+}
+
 // ---- Account (/api/account) ----
 
 /** Who's using Workbench, for the account menu. */
@@ -464,12 +484,22 @@ export interface Overview {
   githubError: string | null;
 }
 
+/** A project opened in Workbench, and when. */
+export interface RecentProject {
+  name: string;
+  at: string;
+}
+
 export interface SettingsData {
   hiddenProjects: string[];
   /** Project name → fingerprint of the conditions that were parked. */
   parked: Record<string, string>;
   /** Absolute path of the folder scanned for projects; unset means the env var or ~/Projects. */
   projectsDir?: string;
+  /** More folders of projects, added in Preferences (like a game launcher's extra library folders). Absolute paths. */
+  extraProjectDirs?: string[];
+  /** Projects opened in Workbench, most recent first (for the Dashboard's Recently opened). */
+  recentProjects?: RecentProject[];
   /** When first-run setup was finished; unset means it hasn't been. */
   setupCompletedAt?: string;
   /** Editor, terminal and rescan interval, as ids from preferences.ts; unset ones use the defaults. */
@@ -535,6 +565,24 @@ export interface ProjectsDirInfo {
   defaultDisplay: string;
 }
 
+/** One folder of projects, as Preferences lists them (GET /api/project-folders). */
+export interface ProjectFolderInfo {
+  dir: string;
+  /** `dir` with the home folder shortened to ~. */
+  display: string;
+  /** The main projects folder (set on the Projects folder page), listed first. */
+  main: boolean;
+  exists: boolean;
+  /** How many of its folders are projects. */
+  projects: number;
+  /** How many of those are hidden from lists (so the sidebar's count is lower). */
+  hidden: number;
+  /** Its projects whose names an earlier folder already has, shown with the folder's name added. */
+  renamed: { folder: string; name: string }[];
+  /** Folders left out because even the labelled name was taken (vanishingly rare). */
+  skipped: string[];
+}
+
 /** A folder holding git repos, found by GET /api/projects-dir/discover. */
 export interface DiscoveredRoot {
   dir: string;
@@ -564,8 +612,17 @@ export interface NotesData {
 export type PortOwner =
   /** A process workbench started for a project (its dev environment, an install, or a script), or one of its children. */
   | { kind: "run"; project: string; slot: "dev" | "script"; task: "dev" | "install" | "script"; script: string | null }
-  /** A Docker container publishing the port; `stackDir` is its compose folder relative to the project's. */
-  | { kind: "container"; project: string | null; container: string; image: string; stack: string | null; service: string | null; stackDir: string | null }
+  /** A Docker container publishing the port; `stackDir` is its compose folder relative to the project's; `health` its health check, if it has one. */
+  | {
+      kind: "container";
+      project: string | null;
+      container: string;
+      image: string;
+      stack: string | null;
+      service: string | null;
+      stackDir: string | null;
+      health: "healthy" | "unhealthy" | "starting" | null;
+    }
   /** Any other process; `project` when its working folder is in one (e.g. a dev server started in a terminal). */
   | { kind: "process"; project: string | null }
   /** workbench's own server. */
