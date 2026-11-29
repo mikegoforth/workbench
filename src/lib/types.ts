@@ -676,3 +676,134 @@ export interface UpstreamCompare {
   incomingCount: number;
   outgoingCount: number;
 }
+
+// ---- Cleanup (/api/cleanup) ----
+
+/** A stopped container: clutter rather than space, but it pins its image and volumes. */
+export interface CleanupContainer {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  /** Its own writable layer. */
+  bytes: number;
+  project: string | null;
+  stack: string | null;
+  /** When it stopped (approximate, from `docker ps`); null for one that never ran. */
+  finishedAt: string | null;
+}
+
+/** An image no container uses, stopped ones included. */
+export interface CleanupImage {
+  /** Full id (sha256:…). */
+  id: string;
+  /** repo:tag names; none for a dangling image (an old build's leftover). */
+  tags: string[];
+  /** What removing it frees: the layers no other image shares. */
+  bytes: number;
+  createdAt: string | null;
+}
+
+/** A volume no container uses. */
+export interface CleanupVolume {
+  name: string;
+  bytes: number;
+  /** The compose stack that made it and its name there ("db-data"); null for a volume made outside Compose. */
+  stack: string | null;
+  volume: string | null;
+  project: string | null;
+  /** Made for one container with no name of its own (an image's VOLUME); usually safe to remove. */
+  anonymous: boolean;
+}
+
+export interface CleanupDocker {
+  docker: DockerDaemon;
+  containers: CleanupContainer[];
+  images: CleanupImage[];
+  volumes: CleanupVolume[];
+  /** Build cache no build is using: what `docker builder prune -a` frees. */
+  buildCache: { bytes: number; entries: number };
+  /** Docker answered but its disk report failed. */
+  error?: string;
+}
+
+export interface CleanupBranch {
+  name: string;
+  /** merged: in the default branch already. gone: its remote branch was deleted (often a squash-merged pull request), but its commits aren't in the default branch here. */
+  kind: "merged" | "gone";
+  lastCommitDate: string;
+}
+
+export interface CleanupStash {
+  /** The stash's commit, so a removal can find it however the list has moved. */
+  sha: string;
+  message: string;
+  date: string;
+}
+
+export interface CleanupGitProject {
+  project: string;
+  /** The branch merged ones are measured against ("main"); null when there's none to tell. */
+  base: string | null;
+  branches: CleanupBranch[];
+  stashes: CleanupStash[];
+}
+
+export interface CleanupGit {
+  projects: CleanupGitProject[];
+}
+
+/** A folder a project can make again: dependencies, build output, caches. */
+export interface CleanupFolder {
+  project: string;
+  /** Relative to the project, with "/" separators. */
+  path: string;
+  /** What it is ("Dependencies", "Next.js build"…). */
+  kind: string;
+  /** How it comes back ("npm install", "the next build"). */
+  rebuild: string;
+  bytes: number;
+}
+
+export interface CleanupDisk {
+  folders: CleanupFolder[];
+  measuredAt: string;
+}
+
+export type CleanupSection = "docker" | "git" | "disk" | "archived" | "summary";
+
+/** What a removal did, item by item (items are named as the page shows them). */
+export interface CleanupResult {
+  removed: number;
+  failed: { item: string; error: string }[];
+}
+
+/** A project archived into .archived/ in the projects folder (/api/cleanup?section=archived). */
+export interface ArchivedProject {
+  /** The archive's file name, which is how requests name it. */
+  file: string;
+  /** The project it was. */
+  project: string;
+  /** Where it was (~ for the home folder); null if not recorded. */
+  from: string | null;
+  bytes: number;
+  archivedAt: string;
+}
+
+export interface ArchiveList {
+  archives: ArchivedProject[];
+  /** Where they're kept, as shown to the user. */
+  dir: string;
+}
+
+/** The Cleanup page in a few numbers, for the Dashboard's tile (/api/cleanup?section=summary). */
+export interface CleanupSummary {
+  /** Docker's leftovers plus the project folders. */
+  bytes: number;
+  /** Null when Docker isn't running (or can't say). */
+  docker: number | null;
+  folders: number;
+  /** Merged and remote-deleted branches, and stashes. */
+  gitItems: number;
+  archives: number;
+}

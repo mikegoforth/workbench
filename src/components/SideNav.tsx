@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  Archive,
+  BrushCleaning,
   Container,
   PanelLeftClose,
   PanelLeftOpen,
@@ -74,6 +76,13 @@ export default function SideNav({
         { view: "pulls", icon: GitPullRequest, count: reviewCount, tone: "warn" },
         { view: "activity", icon: GitCommitHorizontal },
         { view: "todos", icon: ListTodo, count: counts.todos, tone: "info" },
+      ],
+    },
+    {
+      title: "Utilities",
+      items: [
+        { view: "cleanup", icon: BrushCleaning },
+        { view: "archived", icon: Archive },
       ],
     },
     // Settings (preferences, projects folder, hidden projects, setup) live in the top bar's account menu.

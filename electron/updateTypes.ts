@@ -36,7 +36,7 @@ export interface UpdateNotes {
 }
 
 /** Pages the desktop app's menus can open in the window (the Go menu, Preferences…). */
-export const DESKTOP_PAGES = ["dashboard", "projects", "containers", "ports", "attention", "ci", "pulls", "activity", "todos", "preferences"] as const;
+export const DESKTOP_PAGES = ["dashboard", "projects", "containers", "ports", "attention", "ci", "pulls", "activity", "todos", "cleanup", "archived", "preferences"] as const;
 export type DesktopPage = (typeof DESKTOP_PAGES)[number];
 
 /** What the app's menus ask the page to do, besides opening a page. */

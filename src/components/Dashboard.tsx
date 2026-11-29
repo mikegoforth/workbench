@@ -29,6 +29,8 @@ import ProjectsView from "./ProjectsView";
 import PortsView from "./PortsView";
 import SideNav from "./SideNav";
 import StatusBar from "./StatusBar";
+import CleanupView from "./CleanupView";
+import ArchivedView from "./ArchivedView";
 import { ContextMenuHost } from "./contextMenu";
 import TodosView from "./TodosView";
 import { usePreferences } from "./usePreferences";
@@ -859,6 +861,12 @@ export default function Dashboard() {
         break;
       case "todos":
         content = <TodosView ctx={ctx} items={derived.visible} />;
+        break;
+      case "cleanup":
+        content = <CleanupView ctx={ctx} recent={recent} />;
+        break;
+      case "archived":
+        content = <ArchivedView ctx={ctx} />;
         break;
     }
   }

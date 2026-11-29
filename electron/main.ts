@@ -918,6 +918,10 @@ function buildMenu() {
       { label: "Go to Project or Page…", accelerator: "CmdOrCtrl+K", registerAccelerator: false, click: () => sendCommand("search") },
       { type: "separator" },
       ...pages.map(([page, label], i): MenuItemConstructorOptions => ({ label, accelerator: `CmdOrCtrl+${i + 1}`, click: () => openPage(page) })),
+      { type: "separator" },
+      // Utilities: past Cmd+9, so no shortcut.
+      { label: "Cleanup", click: () => openPage("cleanup") },
+      { label: "Archived", click: () => openPage("archived") },
     ],
   };
   // The standard View menu, with Cmd+R refreshing every project (the top bar's refresh

@@ -12,6 +12,7 @@ import type { Ctx, Item } from "./model";
 import { Serving, useServer } from "./ServersView";
 import { usePreferences } from "./usePreferences";
 import WorkCalendar from "./WorkCalendar";
+import CleanupTile from "./CleanupTile";
 
 const TODOS_SHOWN = 5;
 
@@ -174,9 +175,8 @@ export default function DashboardView({
             )}
           </div>
 
-          {/* The right column: the calendar (unless it's off in Preferences), then the projects you opened last. */}
-          {(calendar === "work" || recentItems.length > 0) && (
-            <aside aria-label="Calendar and recent projects" className="flex max-w-3xl min-w-0 flex-col gap-6 xl:w-80 xl:max-w-none xl:shrink-0">
+          {/* The right column: the calendar (unless it's off in Preferences), the projects you opened last, and Cleanup's totals. */}
+          <aside aria-label="Calendar, recent projects and cleanup" className="flex max-w-3xl min-w-0 flex-col gap-6 xl:w-80 xl:max-w-none xl:shrink-0">
               {calendar === "work" && <WorkCalendar ctx={ctx} />}
               {recentItems.length > 0 && (
                 <Panel id="dash-recent" title="Recently opened" bodyClassName="">
@@ -193,8 +193,8 @@ export default function DashboardView({
                   </ul>
                 </Panel>
               )}
+              <CleanupTile ctx={ctx} recent={recent} />
             </aside>
-          )}
         </div>
       </PageBody>
     </>

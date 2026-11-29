@@ -3,7 +3,7 @@ import type { Status } from "@/lib/status";
 import type { DockerDaemon, Overview, ProjectInfo } from "@/lib/types";
 
 /** Pages in the left nav. */
-export type View = "dashboard" | "projects" | "containers" | "ports" | "attention" | "ci" | "pulls" | "activity" | "todos" | "hidden" | "preferences" | "folder" | "setup";
+export type View = "dashboard" | "projects" | "containers" | "ports" | "attention" | "ci" | "pulls" | "activity" | "todos" | "cleanup" | "archived" | "hidden" | "preferences" | "folder" | "setup";
 
 /** Tabs on a project's page. */
 export type DetailTab = "details" | "code" | "readme";
@@ -16,7 +16,7 @@ export type DetailTab = "details" | "code" | "readme";
  */
 export type DetailTarget = DetailTab | "alerts" | "github" | "dev" | "changes" | "history" | "logs";
 
-export const VIEWS: View[] = ["dashboard", "projects", "containers", "ports", "attention", "ci", "pulls", "activity", "todos", "hidden", "preferences", "folder", "setup"];
+export const VIEWS: View[] = ["dashboard", "projects", "containers", "ports", "attention", "ci", "pulls", "activity", "todos", "cleanup", "archived", "hidden", "preferences", "folder", "setup"];
 export const DETAIL_TARGETS: DetailTarget[] = ["details", "code", "readme", "alerts", "github", "dev", "changes", "history", "logs"];
 
 /** The tab each target is on. */
@@ -37,6 +37,8 @@ export const VIEW_ALIASES: Partial<Record<View, string[]>> = {
   attention: ["Needs attention"],
   ci: ["CI"],
   activity: ["Activity"],
+  cleanup: ["Disk space", "Storage", "Prune", "Utilities"],
+  archived: ["Archives", "Archived projects", "Restore"],
 };
 
 export const VIEW_TITLE: Record<View, string> = {
@@ -49,6 +51,8 @@ export const VIEW_TITLE: Record<View, string> = {
   pulls: "Pull requests",
   activity: "Commits",
   todos: "Todos",
+  cleanup: "Cleanup",
+  archived: "Archived",
   hidden: "Hidden projects",
   preferences: "Preferences",
   folder: "Projects folder",

@@ -610,3 +610,17 @@
     @apply my-6 border-line;
   }
 }
+
+/* ---- Charts ---- */
+
+/*
+ * The one series color charts use (the Cleanup page's rings and bars), on
+ * gray tracks (--line). Checked with the dataviz palette validator against
+ * every theme's surface: in the lightness band and at 3:1 or more.
+ */
+:root {
+  --chart-1: #257de0;
+}
+:root[data-mode="dark"] {
+  --chart-1: #338ced;
+}
