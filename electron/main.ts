@@ -922,6 +922,7 @@ function buildMenu() {
       // Utilities: past Cmd+9, so no shortcut.
       { label: "Cleanup", click: () => openPage("cleanup") },
       { label: "Archived", click: () => openPage("archived") },
+      { label: "Status", click: () => openPage("status") },
     ],
   };
   // The standard View menu, with Cmd+R refreshing every project and the page on screen (the

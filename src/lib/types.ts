@@ -563,6 +563,33 @@ export interface RequirementsResult {
   requirements: Requirement[];
 }
 
+// ---- System status (/api/system-status) ----
+
+/** A status light: working, needs a look, failing, or not set up here. */
+export type StatusState = "ok" | "warn" | "bad" | "off";
+
+/** One check on the Status page. */
+export interface StatusCheck {
+  id: string;
+  group: "connectivity" | "computer" | "workbench";
+  name: string;
+  state: StatusState;
+  /** A few words: "Operational", "Signed in as octocat", "Not running". */
+  summary: string;
+  detail?: string;
+  /** How long it took to answer, in ms. */
+  ms?: number;
+  /** When a rate limit resets (ISO), for the page to show in local time. */
+  resetsAt?: string;
+  /** What fixes it, when something does. */
+  fix?: { kind: "link"; label: string; url: string } | { kind: "command"; command: string } | { kind: "start-docker" } | { kind: "page"; view: "preferences" | "folder"; label: string };
+}
+
+export interface SystemStatus {
+  checkedAt: string;
+  checks: StatusCheck[];
+}
+
 /** GET/PUT /api/projects-dir */
 export interface ProjectsDirInfo {
   dir: string;

@@ -13,6 +13,7 @@ import ContainersView from "./ContainersView";
 import AppBar from "./AppBar";
 import AttentionView from "./AttentionView";
 import AlertsBell from "./AlertsBell";
+import StatusView from "./StatusView";
 import DashboardView from "./DashboardView";
 import { DockerNotice } from "./Docker";
 import type { DesktopCommand } from "../../electron/updateTypes";
@@ -748,7 +749,7 @@ export default function Dashboard() {
     // The bar at the bottom stays, so an update (and the release notes) can be seen from here too.
     return (
       <div className="flex h-dvh flex-col bg-bg text-fg">
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="dash-texture min-h-0 flex-1 overflow-y-auto">
           <Setup
             requirements={requirements}
             checking={checkingRequirements}
@@ -895,6 +896,9 @@ export default function Dashboard() {
       case "archived":
         content = <ArchivedView ctx={ctx} />;
         break;
+      case "status":
+        content = <StatusView ctx={ctx} />;
+        break;
     }
   }
 
@@ -954,7 +958,8 @@ export default function Dashboard() {
           {docker && (docker.state === "stopped" || docker.state === "error") && !dockerDismissed && !(route.view === "containers" && !route.project) && (
             <DockerNotice docker={docker} starting={dockerStarting} onStart={startDocker} onDismiss={() => setDockerDismissed(true)} />
           )}
-          <main key={route.project ?? route.view} className={`min-h-0 flex-1 overflow-y-auto ${!route.project && (route.view === "dashboard" || route.view === "ports" || route.view === "archived" || route.view === "cleanup" || route.view === "activity" || route.view === "attention") ? "dash-texture" : ""}`}>
+          {/* Every page sits on the Dashboard's dotted texture. */}
+          <main key={route.project ?? route.view} className="dash-texture min-h-0 flex-1 overflow-y-auto">
             {content}
           </main>
         </div>
