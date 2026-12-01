@@ -52,7 +52,23 @@ export const RELEASES: Release[] = [
     changes: [
       {
         kind: "new",
+        text: "Cleanup page: find what takes up space or clutters your projects, such as Docker build cache, images and volumes nothing uses, stopped containers, folders a project can rebuild (like node_modules), merged branches and stashes, and clear what you pick after reviewing exactly what will go. A Dashboard tile shows how much space you can reclaim.",
+      },
+      {
+        kind: "new",
+        text: "Archive projects: pack a project you're done with into a single file in your projects folder, with its history, uncommitted work and .env files, and restore it from the Archived page whenever you need it. Workbench checks the archive before it removes the folder. Archive a project from its ⋮ or right-click menu, or archive stale projects from Cleanup.",
+      },
+      {
+        kind: "new",
+        text: "Status page: a status light for everything Workbench depends on, including GitHub, your GitHub sign-in and rate limit, Docker, Git, your project folders and Workbench's data, with the fix beside anything that needs one.",
+      },
+      {
+        kind: "new",
         text: "Update notifications: when a new version is available, Workbench shows what's new and lets you restart to install it.",
+      },
+      {
+        kind: "new",
+        text: "Backup and restore: save your settings, notes and todos to a file, and restore them at any time. Workbench keeps a copy of your current data before restoring.",
       },
       {
         kind: "new",
@@ -60,7 +76,59 @@ export const RELEASES: Release[] = [
       },
       {
         kind: "new",
-        text: "Backup and restore: save your settings, notes and todos to a file, and restore them at any time. Workbench keeps a copy of your current data before restoring.",
+        text: "Alerts and running projects in the menu bar: the menu bar menu shows how many alerts you have and lists your running projects, each with Open and Stop. On macOS the Dock icon shows your alert count too.",
+      },
+      {
+        kind: "new",
+        text: "Open at Login: start Workbench when you log in, from the menu bar menu (macOS and Windows).",
+      },
+      {
+        kind: "new",
+        text: "Right-click menus: right-click a project, port or container for its actions, such as Open in Finder (File Explorer on Windows) or Copy Path, in the desktop app and in a browser.",
+      },
+      {
+        kind: "new",
+        text: "Keyboard shortcuts: in the desktop app, Cmd+1 to Cmd+9 open pages, Cmd+K opens search, Cmd+[ and Cmd+] go back and forward, and Cmd+R refreshes every project. On Windows and Linux, use Ctrl, with Alt+Left and Alt+Right to go back and forward.",
+      },
+      {
+        kind: "new",
+        text: "Drop a folder onto the desktop app's window to add it to your project folders.",
+      },
+      {
+        kind: "changed",
+        text: "Desktop window: on macOS and Windows the top bar is now the window's title bar, with back and forward buttons beside search (your mouse's back and forward buttons work too), and the window reopens where you left it, at the same size.",
+      },
+      {
+        kind: "changed",
+        text: "Pull requests is now an inbox sorted by what to do next: pull requests to review, yours to fix, and yours ready to merge, with those waiting on others and drafts folded away.",
+      },
+      {
+        kind: "changed",
+        text: "Alerts groups problems by kind, failing ones first, with one fix for all of them where there is one, such as Pull all. Alerts has moved from the sidebar to a bell in the top bar.",
+      },
+      {
+        kind: "changed",
+        text: "The Commits page is now Activity: a day-by-day feed of every commit in your projects, by anyone, with filters for your own commits or one person's.",
+      },
+      {
+        kind: "changed",
+        text: "Todos is one list grouped by project: add a todo for any project from the top, tick it off, edit it in place, or delete it and undo.",
+      },
+      {
+        kind: "changed",
+        text: "The Dashboard is a grid of tiles for Alerts, Pull requests, Cleanup and running projects, beside the work calendar and recently opened projects.",
+      },
+      {
+        kind: "changed",
+        text: "Projects is a compact table, one line per project unless something needs you, and you can show only your projects or filter by author. Open in your editor is now in each project's ⋮ menu.",
+      },
+      {
+        kind: "changed",
+        text: "Containers shows each running stack as a card with its containers' health, uptime, ports, CPU, memory and logs, and folds stopped stacks into one list.",
+      },
+      {
+        kind: "changed",
+        text: "One refresh button: the top bar's refresh (Cmd+R in the desktop app) rescans every project and reloads the page you're on, in place of each page's own refresh button.",
       },
       {
         kind: "changed",
@@ -71,12 +139,24 @@ export const RELEASES: Release[] = [
         text: "What's new now shows the highlights of each release, with a link to its full release notes on GitHub. Earlier releases are one click away.",
       },
       {
+        kind: "changed",
+        text: "Refreshed design: the main pages no longer have title bars, every page sits on a dotted background, and everything you can click shows a pointing hand.",
+      },
+      {
         kind: "fixed",
         text: "Fixed an issue where the desktop app didn't remember your color theme between launches.",
       },
       {
         kind: "fixed",
         text: "Fixed an issue where What's new didn't mark a new version's notes as unread after an update.",
+      },
+      {
+        kind: "fixed",
+        text: "Fixed an issue where Copy buttons didn't copy anything in the desktop app.",
+      },
+      {
+        kind: "fixed",
+        text: "Fixed an issue where the collapsed sidebar showed the failing Checks count in the accent color instead of red.",
       },
     ],
   },
