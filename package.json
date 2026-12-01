@@ -26,13 +26,13 @@
     "@heroui/react": "3.2.8",
     "@heroui/styles": "3.2.8",
     "@internationalized/date": "3.12.4",
-    "lucide-react": "1.77.0",
+    "lucide-react": "1.83.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-aria-components": "1.22.1",
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",
-    "recharts": "3.10.1",
+    "recharts": "3.11.2",
     "remark-gfm": "^4.0.1",
     "simple-git": "^4.1.0"
   },
@@ -44,16 +44,16 @@
     "@types/node": "^26",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitest/coverage-v8": "5.1.1",
-    "electron": "45.4.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "electron": "45.5.0",
     "electron-builder": "26.18.0",
     "electron-updater": "6.8.11",
     "esbuild": "0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.4.6",
-    "fast-check": "4.10.3",
+    "fast-check": "4.11.0",
     "tailwindcss": "^4",
     "typescript": "^6",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
