@@ -8,6 +8,8 @@ export interface ProjectInfo {
   lastCommitMessage?: string;
   lastCommitDate?: string;
   lastCommitAuthor?: string;
+  /** Who has committed lately (the last 1000 commits on its branch), most commits first. */
+  authors?: CommitAuthor[];
   uncommittedChanges?: number;
   untrackedFiles?: number;
   aheadBehind?: { ahead: number; behind: number };
@@ -363,6 +365,12 @@ export interface WorkEntry {
   /** Author date, ISO 8601 with its offset. */
   at: string;
   subject: string;
+  /** Author name (.mailmap applied). */
+  author?: string;
+  /** By the repo's own git identity. */
+  mine?: boolean;
+  /** The local branch git reached it from; a commit on several says one of them. */
+  branch?: string;
 }
 
 export interface WorkLog {
@@ -555,6 +563,33 @@ export interface RequirementsResult {
   requirements: Requirement[];
 }
 
+// ---- System status (/api/system-status) ----
+
+/** A status light: working, needs a look, failing, or not set up here. */
+export type StatusState = "ok" | "warn" | "bad" | "off";
+
+/** One check on the Status page. */
+export interface StatusCheck {
+  id: string;
+  group: "connectivity" | "computer" | "workbench";
+  name: string;
+  state: StatusState;
+  /** A few words: "Operational", "Signed in as octocat", "Not running". */
+  summary: string;
+  detail?: string;
+  /** How long it took to answer, in ms. */
+  ms?: number;
+  /** When a rate limit resets (ISO), for the page to show in local time. */
+  resetsAt?: string;
+  /** What fixes it, when something does. */
+  fix?: { kind: "link"; label: string; url: string } | { kind: "command"; command: string } | { kind: "start-docker" } | { kind: "page"; view: "preferences" | "folder"; label: string };
+}
+
+export interface SystemStatus {
+  checkedAt: string;
+  checks: StatusCheck[];
+}
+
 /** GET/PUT /api/projects-dir */
 export interface ProjectsDirInfo {
   dir: string;
@@ -675,4 +710,153 @@ export interface UpstreamCompare {
   outgoing: CommitLine[];
   incomingCount: number;
   outgoingCount: number;
+}
+
+// ---- Cleanup (/api/cleanup) ----
+
+/** A stopped container: clutter rather than space, but it pins its image and volumes. */
+export interface CleanupContainer {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  /** Its own writable layer. */
+  bytes: number;
+  project: string | null;
+  stack: string | null;
+  /** When it stopped (approximate, from `docker ps`); null for one that never ran. */
+  finishedAt: string | null;
+}
+
+/** An image no container uses, stopped ones included. */
+export interface CleanupImage {
+  /** Full id (sha256:…). */
+  id: string;
+  /** repo:tag names; none for a dangling image (an old build's leftover). */
+  tags: string[];
+  /** What removing it frees: the layers no other image shares. */
+  bytes: number;
+  createdAt: string | null;
+}
+
+/** A volume no container uses. */
+export interface CleanupVolume {
+  name: string;
+  bytes: number;
+  /** The compose stack that made it and its name there ("db-data"); null for a volume made outside Compose. */
+  stack: string | null;
+  volume: string | null;
+  project: string | null;
+  /** Made for one container with no name of its own (an image's VOLUME); usually safe to remove. */
+  anonymous: boolean;
+}
+
+export interface CleanupDocker {
+  docker: DockerDaemon;
+  containers: CleanupContainer[];
+  images: CleanupImage[];
+  volumes: CleanupVolume[];
+  /** Build cache no build is using: what `docker builder prune -a` frees. */
+  buildCache: { bytes: number; entries: number };
+  /** Docker answered but its disk report failed. */
+  error?: string;
+  /** When it was read, and whether a newer read is under way (lib/cleanupCache.ts). */
+  measuredAt?: string;
+  refreshing?: boolean;
+}
+
+export interface CleanupBranch {
+  name: string;
+  /** merged: in the default branch already. gone: its remote branch was deleted (often a squash-merged pull request), but its commits aren't in the default branch here. */
+  kind: "merged" | "gone";
+  lastCommitDate: string;
+}
+
+export interface CleanupStash {
+  /** The stash's commit, so a removal can find it however the list has moved. */
+  sha: string;
+  message: string;
+  date: string;
+}
+
+export interface CleanupGitProject {
+  project: string;
+  /** The branch merged ones are measured against ("main"); null when there's none to tell. */
+  base: string | null;
+  branches: CleanupBranch[];
+  stashes: CleanupStash[];
+}
+
+export interface CleanupGit {
+  projects: CleanupGitProject[];
+  measuredAt?: string;
+  refreshing?: boolean;
+}
+
+/** A folder a project can make again: dependencies, build output, caches. */
+export interface CleanupFolder {
+  project: string;
+  /** Relative to the project, with "/" separators. */
+  path: string;
+  /** What it is ("Dependencies", "Next.js build"…). */
+  kind: string;
+  /** How it comes back ("npm install", "the next build"). */
+  rebuild: string;
+  bytes: number;
+}
+
+export interface CleanupDisk {
+  folders: CleanupFolder[];
+  measuredAt: string;
+  refreshing?: boolean;
+}
+
+export type CleanupSection = "docker" | "git" | "disk" | "archived" | "summary";
+
+/** What a removal did, item by item (items are named as the page shows them). */
+export interface CleanupResult {
+  removed: number;
+  failed: { item: string; error: string }[];
+}
+
+/** A project archived into .archived/ in the projects folder (/api/cleanup?section=archived). */
+export interface ArchivedProject {
+  /** The archive's file name, which is how requests name it. */
+  file: string;
+  /** The project it was. */
+  project: string;
+  /** Where it was (~ for the home folder); null if not recorded. */
+  from: string | null;
+  bytes: number;
+  archivedAt: string;
+}
+
+export interface ArchiveList {
+  archives: ArchivedProject[];
+  /** Where they're kept, as shown to the user. */
+  dir: string;
+}
+
+/** The Cleanup page in a few numbers, for the Dashboard's tile (/api/cleanup?section=summary). */
+export interface CleanupSummary {
+  /** Docker's leftovers plus the project folders. */
+  bytes: number;
+  /** Null when Docker isn't running (or can't say). */
+  docker: number | null;
+  folders: number;
+  /** Merged and remote-deleted branches, and stashes. */
+  gitItems: number;
+  archives: number;
+  /** When the oldest of its parts was read, and whether newer reads are under way. */
+  measuredAt?: string;
+  refreshing?: boolean;
+}
+
+/** Someone who committed to a project (recent history on its branch, .mailmap applied). */
+export interface CommitAuthor {
+  name: string;
+  email: string;
+  commits: number;
+  /** The repo's own git identity (user.email, else user.name): you. */
+  me?: boolean;
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  Archive,
   ArrowDown,
   CirclePause,
   CirclePlay,
@@ -32,6 +33,7 @@ import HistoryPanel from "./HistoryPanel";
 import LogsDrawer, { drawerLeftOpen } from "./LogsDrawer";
 import ResumeSummary from "./ResumeSummary";
 import { Badge, Button, Menu, PageBody, Panel, StatusIcon, TabPanel, Tabs, TabStrip, TitleBar, type MenuItem, type TabItem } from "./ui";
+import { askToArchive } from "./ArchiveProject";
 import { TAB_OF, type DetailTab, type DetailTarget } from "./model";
 import ReadmePanel from "./ReadmePanel";
 import { useAppLabels } from "./usePreferences";
@@ -194,6 +196,7 @@ export default function ProjectDetail({
       ? { label: "Unhide", icon: Eye, onSelect: () => onHiddenChange(false) }
       : { label: "Hide from lists", icon: EyeOff, onSelect: () => onHiddenChange(true) }
   );
+  more.push({ label: "Archive…", icon: Archive, onSelect: () => askToArchive(project.name, { leave: true }) });
 
   // The title bar owns the lifecycle: Start is the page's one filled button.
   const actions = (

@@ -54,8 +54,10 @@ export function scriptSafeJson(value: unknown): string {
 /**
  * Runs in <head> before first paint so the page never flashes the wrong
  * theme. Storage can throw (private windows); fall back to the system theme.
+ * In the desktop app it also sets data-desktop (the OS, from the preload
+ * script), which turns the top bar into the window's title bar.
  */
-export const themeInitScript = `(function(){var m=${scriptSafeJson(Object.fromEntries(THEMES.map((t) => [t.id, t.mode])))};var k=${scriptSafeJson(THEME_KEY)};var d=matchMedia("(prefers-color-scheme: dark)").matches;var p=null;try{p=localStorage.getItem(k);}catch(e){}var t=m[p]?p:(d?"dark":"light");var r=document.documentElement;r.dataset.theme=t;r.dataset.mode=m[t];})();`;
+export const themeInitScript = `(function(){var m=${scriptSafeJson(Object.fromEntries(THEMES.map((t) => [t.id, t.mode])))};var k=${scriptSafeJson(THEME_KEY)};var d=matchMedia("(prefers-color-scheme: dark)").matches;var p=null;try{p=localStorage.getItem(k);}catch(e){}var t=m[p]?p:(d?"dark":"light");var r=document.documentElement;r.dataset.theme=t;r.dataset.mode=m[t];var w=window.workbench;if(w&&/^(darwin|win32|linux)$/.test(w.platform))r.dataset.desktop=w.platform;})();`;
 
 export function readThemePref(): ThemePref {
   try {

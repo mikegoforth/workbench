@@ -18,3 +18,13 @@ function browserIsMac(): boolean {
 export function useIsMac(): boolean {
   return useSyncExternalStore(subscribe, browserIsMac, () => true);
 }
+
+/**
+ * The desktop app's OS ("darwin", "win32" or "linux"), or null in a browser.
+ * The server render says null; the desktop app's value takes over after
+ * hydration. (What has to be right before the first paint, the title bar's
+ * layout, goes by <html data-desktop> in CSS instead.)
+ */
+export function useDesktop(): "darwin" | "win32" | "linux" | null {
+  return useSyncExternalStore(subscribe, () => window.workbench?.platform ?? null, () => null);
+}

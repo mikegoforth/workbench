@@ -1,35 +1,10 @@
-import { formatBytes } from "./format";
-import type { DevService, ListeningPort } from "./types";
+import type { ListeningPort } from "./types";
 
 /*
- * Plain-language readings of what's running, for the Running page: why a
- * service needs a look, and what's notable about the ports projects hold.
+ * What's notable about the ports projects hold (which are open to your network,
+ * and clusters like three Postgres instances), for the Dashboard's alerts.
  * Pure and client-safe.
  */
-
-export interface Problem {
-  severity: "bad" | "warn";
-  text: string;
-}
-
-/** Why a service needs a look, in a sentence; null when it doesn't. */
-export function serviceProblem(s: Pick<DevService, "name" | "state" | "health" | "exitCode" | "oomKilled" | "memoryLimit">): Problem | null {
-  const limit = s.memoryLimit ? ` (its limit is ${formatBytes(s.memoryLimit)})` : "";
-  if (s.state === "restarting") {
-    if (s.oomKilled) return { severity: "bad", text: `${s.name} keeps running out of memory${limit} and restarting.` };
-    const code = s.exitCode !== null && s.exitCode !== 0 ? ` (last exit code ${s.exitCode})` : "";
-    return { severity: "bad", text: `${s.name} keeps crashing and restarting${code}.` };
-  }
-  if (s.state === "exited") {
-    if (s.oomKilled) return { severity: "bad", text: `${s.name} ran out of memory${limit} and Docker stopped it (exit 137).` };
-    if (s.exitCode !== null && s.exitCode !== 0) return { severity: "bad", text: `${s.name} exited with code ${s.exitCode}.` };
-    return null;
-  }
-  if (s.state === "dead") return { severity: "bad", text: `${s.name} is dead: Docker couldn't stop or remove it cleanly.` };
-  if (s.state === "paused") return { severity: "warn", text: `${s.name} is paused.` };
-  if (s.state === "running" && s.health === "unhealthy") return { severity: "bad", text: `${s.name} is failing its health check.` };
-  return null;
-}
 
 export interface PortRow {
   port: number;
@@ -117,11 +92,3 @@ export function portNotes(all: ListeningPort[], projects: Set<string>): PortNote
 
   return { rows, clusters, nextFree3000 };
 }
-
-export type LineKind = "error" | "warn" | "info";
-
-const ERROR_LINE = /\b(error|exception|fatal|panic|killed|traceback|segfault)\b|exit(?:ed)?(?: with)? code [1-9]/i;
-const WARN_LINE = /\bwarn(?:ing)?\b/i;
-
-/** How a log line reads: an error, a warning, or ordinary output. */
-export const lineKind = (text: string): LineKind => (ERROR_LINE.test(text) ? "error" : WARN_LINE.test(text) ? "warn" : "info");

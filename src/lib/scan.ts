@@ -6,6 +6,7 @@ import { readNotes } from "./notes";
 import { listProjects, projectsDir, resolveProjectDir } from "./paths";
 import { readSettings } from "./settings";
 import { toWebUrl } from "./repoUrl";
+import { projectAuthors } from "./authors";
 
 // Per project, so a repo with thousands of untracked files can't bloat the response.
 const MAX_FILES = 200;
@@ -82,6 +83,7 @@ export async function scanProject(
         project.lastCommitMessage = log.latest.message;
         project.lastCommitDate = log.latest.date;
         project.lastCommitAuthor = log.latest.author_name;
+        project.authors = await projectAuthors(fullPath, log.latest.hash).catch(() => undefined);
       }
 
       project.aheadBehind = {

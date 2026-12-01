@@ -1,6 +1,7 @@
 // Prepares the desktop app after `next build`:
 //  1. copies the static assets into the standalone server (Next leaves that to you)
-//  2. bundles the Electron main and preload scripts (with electron-updater) into dist-electron/
+//  2. bundles the Electron main and preload scripts (with electron-updater) into dist-electron/,
+//     with the menu-bar icons
 //  3. records a SHA-256 of every server file, checked by the app at launch
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
@@ -57,6 +58,11 @@ await build({
   sourcemap: true,
   logLevel: "info",
 });
+// The menu-bar icons, read by main.cjs from beside it (in app.asar once packaged).
+fs.mkdirSync(path.join(root, "dist-electron", "tray"));
+for (const name of fs.readdirSync(path.join(root, "electron", "resources", "tray")).filter((n) => n.endsWith(".png"))) {
+  fs.copyFileSync(path.join(root, "electron", "resources", "tray", name), path.join(root, "dist-electron", "tray", name));
+}
 
 // 3. A SHA-256 of every server file. It goes into app.asar (whose own hash
 //    Electron checks), and the app compares its copy of the server against it

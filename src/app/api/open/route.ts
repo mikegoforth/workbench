@@ -6,8 +6,8 @@ import { resolveProjectDir } from "@/lib/paths";
 import { resolveFileIn } from "@/lib/files";
 import { devEnv } from "@/lib/devenv";
 import { editorLaunch, terminalLaunch } from "@/lib/apps";
-import { platform, vsCodeFallback, type Launch } from "@/lib/platform";
-import { editorLabel, resolvePreferences, terminalLabel, type EditorId, type TerminalId } from "@/lib/preferences";
+import { folderLaunch, platform, vsCodeFallback, type Launch } from "@/lib/platform";
+import { editorLabel, fileManagerLabel, resolvePreferences, terminalLabel, type EditorId, type TerminalId } from "@/lib/preferences";
 import { readSettings } from "@/lib/settings";
 
 const run = promisify(execFile);
@@ -16,7 +16,9 @@ const run = promisify(execFile);
 // editor chosen in Preferences (VS Code unless another was chosen), optionally
 // one of its files in that project's window; or with app: "terminal" opens the
 // chosen terminal there (by default Terminal on macOS, the first terminal
-// found on Linux, Windows Terminal or else a Command Prompt on Windows).
+// found on Linux, Windows Terminal or else a Command Prompt on Windows); or
+// with app: "folder" opens the folder in Finder, File Explorer or the Linux
+// desktop's file manager.
 // Which app is never part of the request: it's an id saved in settings.json,
 // mapped to a fixed command in lib/apps.ts. Names are resolved inside the
 // projects folder and passed via execFile/spawn (no shell; on Windows never
@@ -36,6 +38,8 @@ export async function POST(request: NextRequest) {
   if (!projectDir) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
+
+  if (body.app === "folder") return openFolder(projectDir);
 
   const prefs = resolvePreferences(readSettings().preferences, platform());
 
@@ -129,6 +133,24 @@ async function openTerminal(projectDir: string, id: TerminalId): Promise<NextRes
     // macOS: `open -a`, which returns once the app has the folder. Elsewhere the terminal itself, let go.
     if (os === "mac") await run(terminal.command, terminal.args, { timeout: 10_000 });
     else await launchDetached(terminal, projectDir);
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return NextResponse.json({ error: `Couldn't open ${name}: ` + (error as Error).message }, { status: 500 });
+  }
+}
+
+async function openFolder(projectDir: string): Promise<NextResponse> {
+  const os = platform();
+  const name = fileManagerLabel(os);
+  const launch = folderLaunch(projectDir);
+  if (!launch) {
+    return os === "linux"
+      ? NextResponse.json({ error: "Couldn't open the folder: xdg-open wasn't found. Install xdg-utils to open folders from workbench." }, { status: 501 })
+      : NextResponse.json({ error: "Opening folders only works on macOS, Linux and Windows" }, { status: 501 });
+  }
+  try {
+    if (launch.detached) await launchDetached(launch, projectDir);
+    else await run(launch.command, launch.args, { timeout: 10_000 });
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json({ error: `Couldn't open ${name}: ` + (error as Error).message }, { status: 500 });

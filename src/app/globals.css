@@ -379,6 +379,34 @@
     outline-offset: 2px;
   }
 
+  /* Everything you can click shows the pointing hand, as links and HeroUI's controls do
+     (Tailwind v4 gives plain buttons the arrow): sidebar items, tabs, menu items,
+     checkboxes and the label beside one. Disabled ones show HeroUI's disabled cursor. */
+  :is(
+      button,
+      summary,
+      select,
+      [role="button"],
+      [role="tab"],
+      [role="option"],
+      [role^="menuitem"],
+      [role="switch"],
+      [role="checkbox"],
+      [role="radio"],
+      input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+      label:has(> input:is([type="checkbox"], [type="radio"]))
+    ) {
+    cursor: var(--cursor-interactive, pointer);
+  }
+  :is(button, select, input, [role="button"], [role="tab"], [role="option"], [role^="menuitem"]):is(:disabled, [aria-disabled="true"]),
+  label:has(> input:disabled) {
+    cursor: var(--cursor-disabled, not-allowed);
+  }
+  /* A menu item's text is a <label>, which browsers give the arrow: keep the item's hand. */
+  :is([role^="menuitem"], [role="option"]) :is(label, .label) {
+    cursor: inherit;
+  }
+
   /* High contrast has no tinted fills, so the current page, the chosen row and
      the selected tab get an outline instead, as in VS Code's high-contrast themes. */
   :root[data-theme^="hc-"] [aria-current="page"],
@@ -405,6 +433,61 @@
     color: var(--fg-3);
     opacity: 1;
   }
+}
+
+/* ---- Desktop app window ---- */
+
+/* The top bar's height: slimmer in the desktop app, where it's also the window's title bar. */
+:root {
+  --appbar-h: 3.5rem;
+}
+:root[data-desktop] {
+  --appbar-h: 3rem;
+}
+
+/* Only in the desktop app (<html data-desktop>, set before the first paint): back and forward. */
+.desktop-only {
+  display: none;
+}
+:root[data-desktop] .desktop-only {
+  display: flex;
+}
+:root[data-desktop] .app-search {
+  height: 2.25rem;
+}
+
+/* macOS and Windows draw no title bar of their own (electron/main.ts), so the top
+   bar is the title bar: its empty parts move the window (double-click zooms it),
+   and everything you can click stays clickable. On the Setup screen, which has no
+   top bar, a strip along the top of the window does the same. Linux keeps its own
+   title bar. */
+:root:is([data-desktop="darwin"], [data-desktop="win32"]) {
+  .app-titlebar,
+  body::before {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: var(--appbar-h);
+    pointer-events: none;
+  }
+  /* .no-drag: a dialog's backdrop, which closes it on a click. */
+  :is(button, a, input, select, textarea, label, summary, [role="button"], [role="dialog"], [role="menu"], [role="listbox"], [tabindex], .no-drag) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+}
+
+/* Room for the window's buttons: macOS's on the left (gone in full screen), Windows' on
+   the right (the overlay's width, from the Window Controls Overlay variables). */
+:root[data-desktop="darwin"]:not([data-full-screen]) .app-titlebar {
+  padding-left: 92px;
+}
+:root[data-desktop="win32"] .app-titlebar {
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + 0.25rem);
 }
 
 /* ---- Ports tree ---- */
@@ -526,4 +609,18 @@
   .markdown hr {
     @apply my-6 border-line;
   }
+}
+
+/* ---- Charts ---- */
+
+/*
+ * The one series color charts use (the Cleanup page's rings and bars), on
+ * gray tracks (--line). Checked with the dataviz palette validator against
+ * every theme's surface: in the lightness band and at 3:1 or more.
+ */
+:root {
+  --chart-1: #257de0;
+}
+:root[data-mode="dark"] {
+  --chart-1: #338ced;
 }

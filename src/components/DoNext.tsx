@@ -6,7 +6,7 @@ import { nextSteps, type NextStep } from "@/lib/attention";
 import { olderThan, timeAgo } from "@/lib/format";
 import { openInEditor, openInTerminal } from "@/lib/openInEditor";
 import { portNotes } from "@/lib/runningInsights";
-import type { PortsResult } from "@/lib/types";
+import type { PortsResult, ProjectInfo } from "@/lib/types";
 import type { Ctx, Item } from "./model";
 import SyncButton from "./SyncButton";
 import { Button, Card, CardHeader, LinkButton, TextButton } from "./ui";
@@ -18,8 +18,30 @@ const FETCH_STALE_MS = 60 * 60_000;
 const GITHUB_STALE_MS = 15 * 60_000;
 const SHOWN = 8;
 
+/** Ports a project holds that other devices on your network can reach, per project. */
+export function exposedByProject(ports: PortsResult | null, projects: Set<string>): Record<string, number[]> {
+  if (!ports) return {};
+  const out: Record<string, number[]> = {};
+  for (const r of portNotes(ports.ports, projects).rows) {
+    if (r.exposed) (out[r.project] ??= []).push(r.port);
+  }
+  return out;
+}
+
 /**
- * The Dashboard's list: every open issue across projects, one line each with
+ * For a branch behind or diverged: whether its ahead/behind is from an old
+ * fetch (the row says how old), and whether to Fetch before anything else
+ * (only for one that's just behind: fresh numbers lead to Pull; a diverged
+ * branch needs a rebase however fresh they are).
+ */
+export function syncFreshness(step: NextStep, p: ProjectInfo | undefined): { stale: boolean; fetchFirst: boolean } {
+  const synced = step.reason === "behind" || step.reason === "diverged";
+  const stale = synced && olderThan(p?.lastFetchedAt, FETCH_STALE_MS);
+  return { stale, fetchFirst: stale && step.reason === "behind" };
+}
+
+/**
+ * The top bar's Alerts panel (AlertsBell): every open issue across projects, one line each with
  * the one thing to do about it, failures first. The rest of a project is a
  * click on its name away. No title: it leads the page and the rows say what
  * it is. Titled Alerts (with View all, to the Alerts page) when it lists
@@ -28,17 +50,10 @@ const SHOWN = 8;
  * Alerts card. A footer appears only for Pull all, a GitHub caveat, or more
  * rows than fit.
  */
-export default function DoNext({ ctx, items, ports }: { ctx: Ctx; items: Item[]; ports: PortsResult | null }) {
+export default function DoNext({ ctx, items, ports, flat = false }: { ctx: Ctx; items: Item[]; ports: PortsResult | null; /** Inside the top bar's Alerts panel: no card of its own. */ flat?: boolean }) {
   const apps = useAppLabels();
   const [handoffError, setHandoffError] = useState<Record<string, string>>({});
-  const exposed = useMemo(() => {
-    if (!ports) return {};
-    const out: Record<string, number[]> = {};
-    for (const r of portNotes(ports.ports, new Set(ctx.items.map((i) => i.project.name))).rows) {
-      if (r.exposed) (out[r.project] ??= []).push(r.port);
-    }
-    return out;
-  }, [ports, ctx.items]);
+  const exposed = useMemo(() => exposedByProject(ports, new Set(ctx.items.map((i) => i.project.name))), [ports, ctx.items]);
   const steps = useMemo(() => nextSteps(items, exposed), [items, exposed]);
   // Behind and nothing else: a fast-forward each, safe to do in one go.
   const behindOnly = steps.filter((s) => s.reason === "behind").map((s) => s.project);
@@ -77,7 +92,7 @@ export default function DoNext({ ctx, items, ports }: { ctx: Ctx; items: Item[];
   const nogo = steps.some((s) => s.severity === "nogo");
 
   return (
-    <Card aria-labelledby={steps.length > 0 ? "dash-next" : undefined} aria-label={steps.length > 0 ? undefined : "Alerts"}>
+    <Card aria-labelledby={steps.length > 0 ? "dash-next" : undefined} aria-label={steps.length > 0 ? undefined : "Alerts"} className={flat ? "rounded-none! border-0! bg-transparent!" : ""}>
       {steps.length === 0 ? (
         <AllClear />
       ) : (
@@ -94,12 +109,7 @@ export default function DoNext({ ctx, items, ports }: { ctx: Ctx; items: Item[];
             const p = projectOf(step.project);
             const pending = ctx.pending[step.project];
             const error = ctx.errors[step.project] ?? handoffError[step.key];
-            const synced = step.reason === "behind" || step.reason === "diverged";
-            // Ahead/behind from an old fetch: the row says how old.
-            const stale = synced && olderThan(p?.lastFetchedAt, FETCH_STALE_MS);
-            // Fetch first only where fresh numbers lead to the fix (Pull, for a branch that's just behind).
-            // A diverged branch needs a rebase however fresh they are: that's Fix, below the list.
-            const fetchFirst = stale && step.reason === "behind";
+            const { stale, fetchFirst } = syncFreshness(step, p);
             return (
               <li key={step.key} className="flex items-center gap-3 px-5 py-2.5">
                 {step.severity === "nogo" ? (
@@ -168,8 +178,8 @@ function greeting(hour: number): string {
   return "Up late";
 }
 
-/** Do next with nothing in it: a little celebration, then what was checked. */
-function AllClear() {
+/** Do next (and Alerts) with nothing in it: a little celebration, then what was checked. */
+export function AllClear() {
   const now = new Date();
   const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000);
   return (
@@ -185,7 +195,7 @@ function AllClear() {
 }
 
 /** The step's one action, as a quiet (blue text) button. */
-function StepButton({
+export function StepButton({
   step,
   ctx,
   pending,

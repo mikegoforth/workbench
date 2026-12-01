@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { LoaderCircle, RefreshCw } from "lucide-react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { FolderPlus, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { staleParks, stripState } from "@/lib/attention";
 import { listCount } from "@/lib/pullRequestRows";
 import { rescanMs } from "@/lib/preferences";
 import { changedCount, openTodoCount, projectStatus } from "@/lib/status";
-import type { ContainerProblem, DockerDaemon, Overview, ProjectInfo, ProjectsDirInfo, RecentProject, RequirementsResult } from "@/lib/types";
+import type { ContainerProblem, DockerDaemon, Overview, ProjectInfo, ProjectsDirInfo, RecentProject, RequirementsResult, TodoItem } from "@/lib/types";
 import { useShortcut } from "@/lib/useShortcut";
 import ActivityView from "./ActivityView";
 import ContainersView from "./ContainersView";
 import AppBar from "./AppBar";
 import AttentionView from "./AttentionView";
+import AlertsBell from "./AlertsBell";
+import StatusView from "./StatusView";
 import DashboardView from "./DashboardView";
 import { DockerNotice } from "./Docker";
+import type { DesktopCommand } from "../../electron/updateTypes";
 import { Button, PageBody, TitleBar } from "./ui";
 import { DETAIL_TARGETS, VIEW_TITLE, VIEWS, type Actions, type Counts, type Ctx, type DetailTarget, type Item, type View } from "./model";
 import ProjectDetail from "./ProjectDetail";
@@ -23,12 +26,17 @@ import ProjectsFolder from "./ProjectsFolder";
 import CiView, { ciErrorOf, isFailing, loadCi, shownTargets, type CiState } from "./CiView";
 import PullRequestsView, { loadErrorOf, loadPullRequests, type PullRequestsState } from "./PullRequestsView";
 import Setup from "./Setup";
-import UpdateBanner from "./UpdateBanner";
 import { queryRows, type ChipId, type Sort, type SortKey } from "./projectQuery";
 import ProjectsView from "./ProjectsView";
 import PortsView from "./PortsView";
 import SideNav from "./SideNav";
 import StatusBar from "./StatusBar";
+import { refreshPage } from "./useRefresh";
+import { prefetchCleanupSummary } from "./useCleanupSummary";
+import CleanupView from "./CleanupView";
+import ArchivedView from "./ArchivedView";
+import { ContextMenuHost } from "./contextMenu";
+import { ArchiveHost } from "./ArchiveProject";
 import TodosView from "./TodosView";
 import { usePreferences } from "./usePreferences";
 
@@ -115,6 +123,9 @@ export default function Dashboard() {
   const [docker, setDocker] = useState<DockerDaemon | null>(null);
   const [dockerStarting, setDockerStarting] = useState(false);
   const [dockerDismissed, setDockerDismissed] = useState(false);
+  /** Desktop app: a folder is being dragged over the window, and what came of the last drop. */
+  const [dropping, setDropping] = useState(false);
+  const [dropNotice, setDropNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   // Bumped when something starts or stops, to re-check what's running right away.
   const [runningCheck, setRunningCheck] = useState(0);
 
@@ -128,6 +139,8 @@ export default function Dashboard() {
   }, []);
   const [query, setQuery] = useState("");
   const [chips, setChips] = useState<Set<ChipId>>(new Set());
+  // The Projects page's Author filter (an authorKey), or anyone.
+  const [author, setAuthor] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>({ key: "status", dir: "asc" });
   const [focusName, setFocusName] = useState<string | null>(null);
   const [picker, setPicker] = useState<"search" | null>(null);
@@ -336,7 +349,7 @@ export default function Dashboard() {
   }, [items]);
 
   const listHidden = route.view === "hidden";
-  const rows = useMemo(() => queryRows(items, listHidden, query, chips, sort), [items, listHidden, query, chips, sort]);
+  const rows = useMemo(() => queryRows(items, listHidden, query, chips, sort, author), [items, listHidden, query, chips, sort, author]);
 
   // The order j / k walks: whatever list the current page shows.
   const navOrder =
@@ -398,6 +411,84 @@ export default function Dashboard() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // The desktop app's menus and menu-bar icon open pages (Go menu, Preferences…), search and refresh here.
+  const openPage = useEffectEvent((page: string) => {
+    if (isView(page)) go(page);
+  });
+  useEffect(() => window.workbench?.onOpenPage((page) => openPage(page)), []);
+  const runCommand = useEffectEvent((command: DesktopCommand) => {
+    if (command === "search") setPicker("search");
+    else if (command === "rescan") refreshAll();
+  });
+  useEffect(() => window.workbench?.onCommand?.((command) => runCommand(command)), []);
+  // The menu-bar menu opens a running project here.
+  const openFromMenu = useEffectEvent((project: string) => open(project));
+  useEffect(() => window.workbench?.onOpenProject?.((project) => openFromMenu(project)), []);
+
+  // Desktop app: drop a folder on the window to add it as a projects folder (the same check
+  // as Preferences' Add folder), then Preferences shows it in the list.
+  const addDroppedFolders = useEffectEvent(async (files: File[]) => {
+    const dirs = files.map((f) => window.workbench?.pathForFile?.(f) ?? "").filter(Boolean);
+    const added: string[] = [];
+    const problems: string[] = [];
+    for (const dir of dirs) {
+      const res = await fetch("/api/project-folders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dir }) }).catch(() => null);
+      const body = await res?.json().catch(() => null);
+      if (res?.ok) added.push(dir);
+      else problems.push(body?.error ?? `Couldn't add ${dir}`);
+    }
+    if (added.length > 0) {
+      go("preferences");
+      rescan();
+    }
+    const name = (dir: string) => dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
+    setDropNotice(
+      problems.length > 0
+        ? { tone: "warn", text: problems.join(" ") }
+        : added.length > 0
+          ? { tone: "ok", text: `Added ${added.map(name).join(", ")} to your project folders. Every folder in ${added.length === 1 ? "it" : "them"} is a project now.` }
+          : null
+    );
+  });
+  useEffect(() => {
+    if (!window.workbench?.pathForFile) return;
+    const carriesFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+    let depth = 0;
+    const enter = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      depth++;
+      setDropping(true);
+    };
+    const over = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    };
+    const leave = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDropping(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDropping(false);
+      void addDroppedFolders([...(e.dataTransfer?.files ?? [])]);
+    };
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
   }, []);
 
   const listFocus = route.view === "projects" || route.view === "hidden";
@@ -488,17 +579,22 @@ export default function Dashboard() {
     );
   };
 
-  const toggleTodo = async (name: string, todoId: string) => {
+  /** Save a project's todos (added, ticked, edited or removed): shown at once, put back if saving fails. Notes are left alone. */
+  const setTodos = async (name: string, todos: TodoItem[]) => {
     const p = projects.find((x) => x.name === name);
     if (!p) return;
-    const todos = (p.todos ?? []).map((t) => (t.id === todoId ? { ...t, done: !t.done } : t));
     updateProject({ ...p, todos });
     try {
-      await getJSON("/api/notes", jsonInit("PUT", { projectName: name, notes: p.notes ?? "", todos }));
+      await getJSON("/api/notes", jsonInit("PUT", { projectName: name, todos }));
     } catch (e) {
       updateProject(p);
       mark(setErrors, name, `Couldn't save the todo: ${(e as Error).message}`);
     }
+  };
+
+  const toggleTodo = (name: string, todoId: string) => {
+    const p = projects.find((x) => x.name === name);
+    if (p) void setTodos(name, (p.todos ?? []).map((t) => (t.id === todoId ? { ...t, done: !t.done } : t)));
   };
 
   /**
@@ -525,6 +621,11 @@ export default function Dashboard() {
     }
   };
   const rescan = () => scan(false);
+  /** The top bar's refresh (and Cmd+R): every project, then the page on screen. */
+  const refreshAll = () => {
+    rescan();
+    refreshPage();
+  };
 
   // Rescan on the interval chosen in Preferences (manual only by default),
   // while the window is visible and no scan is already running.
@@ -594,6 +695,7 @@ export default function Dashboard() {
     park,
     setHidden,
     toggleTodo,
+    setTodos,
     rescan,
     activity: () => setRunningCheck((n) => n + 1),
     startDocker,
@@ -605,6 +707,19 @@ export default function Dashboard() {
   const initialLoad = (loading && projects.length === 0) || !requirements || setupCompletedAt === undefined;
   // Until the first scan finishes, counts would read 0: show them as unknown instead.
   const firstScan = loading && !scannedAt;
+  // Cleanup's numbers take a while to measure the first time: start soon after the app opens,
+  // on whatever page, so Cleanup (and the Dashboard's tile) open with them ready.
+  const scanned = scannedAt !== null;
+  useEffect(() => {
+    if (!scanned) return;
+    const timer = setTimeout(prefetchCleanupSummary, 4000);
+    return () => clearTimeout(timer);
+  }, [scanned]);
+  // The Dock icon and the menu-bar menu show the Alerts count, like the sidebar's badge.
+  const alertCount = derived.counts.attention;
+  useEffect(() => {
+    if (!firstScan && typeof alertCount === "number") window.workbench?.setAlertCount?.(alertCount);
+  }, [alertCount, firstScan]);
 
   const onSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "updated" || key === "changes" ? "desc" : "asc" }));
@@ -631,24 +746,28 @@ export default function Dashboard() {
       setRequirementsSkipped(true);
       if (route.view === "setup") go("dashboard");
     };
+    // The bar at the bottom stays, so an update (and the release notes) can be seen from here too.
     return (
-      <div className="h-dvh overflow-y-auto bg-bg text-fg">
-        <Setup
-          requirements={requirements}
-          checking={checkingRequirements}
-          onRecheck={recheckRequirements}
-          dirInfo={dirInfo}
-          onFolderSaved={onFolderSaved}
-          projectCount={projects.length}
-          scanning={loading}
-          alreadySetUp={!!setupCompletedAt}
-          onFinish={async () => {
-            const body = await getJSON<{ completedAt: string | null }>("/api/setup", jsonInit("PUT", { completed: true }));
-            setSetupCompletedAt(body.completedAt);
-            leaveSetup();
-          }}
-          onClose={leaveSetup}
-        />
+      <div className="flex h-dvh flex-col bg-bg text-fg">
+        <div className="dash-texture min-h-0 flex-1 overflow-y-auto">
+          <Setup
+            requirements={requirements}
+            checking={checkingRequirements}
+            onRecheck={recheckRequirements}
+            dirInfo={dirInfo}
+            onFolderSaved={onFolderSaved}
+            projectCount={projects.length}
+            scanning={loading}
+            alreadySetUp={!!setupCompletedAt}
+            onFinish={async () => {
+              const body = await getJSON<{ completedAt: string | null }>("/api/setup", jsonInit("PUT", { completed: true }));
+              setSetupCompletedAt(body.completedAt);
+              leaveSetup();
+            }}
+            onClose={leaveSetup}
+          />
+        </div>
+        <StatusBar />
       </div>
     );
   }
@@ -728,7 +847,7 @@ export default function Dashboard() {
   } else {
     switch (route.view) {
       case "dashboard":
-        content = <DashboardView ctx={ctx} visible={derived.visible} attention={derived.attention} servers={derived.servers} recent={recent} />;
+        content = <DashboardView ctx={ctx} visible={derived.visible} attention={derived.attention} servers={derived.servers} recent={recent} prs={prs} />;
         break;
       case "projects":
       case "hidden":
@@ -742,6 +861,8 @@ export default function Dashboard() {
             onQuery={setQuery}
             chips={chips}
             onChip={onChip}
+            author={author}
+            onAuthor={setAuthor}
             sort={sort}
             onSort={onSort}
             focusName={focusName}
@@ -764,10 +885,19 @@ export default function Dashboard() {
         content = <CiView ctx={ctx} ci={ci} focus={ciFocus} onFocusShown={() => setCiFocus(null)} onRefresh={refreshCi} />;
         break;
       case "activity":
-        content = <ActivityView ctx={ctx} items={derived.visible} />;
+        content = <ActivityView ctx={ctx} />;
         break;
       case "todos":
         content = <TodosView ctx={ctx} items={derived.visible} />;
+        break;
+      case "cleanup":
+        content = <CleanupView ctx={ctx} recent={recent} />;
+        break;
+      case "archived":
+        content = <ArchivedView ctx={ctx} />;
+        break;
+      case "status":
+        content = <StatusView ctx={ctx} />;
         break;
     }
   }
@@ -781,11 +911,19 @@ export default function Dashboard() {
         onSearch={() => setPicker("search")}
         scannedAt={scannedAt}
         scanning={loading}
-        onRescan={rescan}
+        onRescan={refreshAll}
         view={route.view}
         hiddenCount={firstScan ? undefined : derived.counts.hidden}
         setupIssues={setupIssues}
         onGo={go}
+        alerts={
+          <AlertsBell
+            ctx={ctx}
+            items={derived.attention.filter((i) => !i.state.parked)}
+            count={firstScan ? undefined : derived.counts.attention}
+            active={route.view === "attention" && !route.project}
+          />
+        }
       />
       <div className="flex min-h-0 flex-1">
         <SideNav
@@ -800,23 +938,43 @@ export default function Dashboard() {
           onToggleCollapsed={() => setNavCollapsed((c) => !c)}
         />
         {drawerOpen && (
-          <div className="fixed inset-x-0 top-14 bottom-0 z-40 lg:hidden">
+          <div className="fixed inset-x-0 top-(--appbar-h) bottom-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} aria-hidden />
             <SideNav className="relative h-full shadow-pop" view={route.view} counts={derived.counts} counting={firstScan} reviewCount={reviewCount} ciCount={ciCount} collapsed={false} onGo={go} />
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          <UpdateBanner />
+          {dropNotice && (
+            <div
+              role="status"
+              className={`flex items-center gap-3 border-b px-5 py-2.5 text-[13.5px] ${dropNotice.tone === "ok" ? "border-ok-line bg-ok-soft" : "border-warn-line bg-warn-soft"}`}
+            >
+              <FolderPlus aria-hidden size={16} className={`shrink-0 ${dropNotice.tone === "ok" ? "text-ok" : "text-warn"}`} />
+              <p className="min-w-0 flex-1 text-fg">{dropNotice.text}</p>
+              <Button variant="plain" size="sm" icon={X} onClick={() => setDropNotice(null)} aria-label="Dismiss" title="Dismiss" />
+            </div>
+          )}
           {/* The Containers page says it in place of its table. */}
           {docker && (docker.state === "stopped" || docker.state === "error") && !dockerDismissed && !(route.view === "containers" && !route.project) && (
             <DockerNotice docker={docker} starting={dockerStarting} onStart={startDocker} onDismiss={() => setDockerDismissed(true)} />
           )}
-          <main key={route.project ?? route.view} className={`min-h-0 flex-1 overflow-y-auto ${!route.project && (route.view === "dashboard" || route.view === "ports") ? "dash-texture" : ""}`}>
+          {/* Every page sits on the Dashboard's dotted texture. */}
+          <main key={route.project ?? route.view} className="dash-texture min-h-0 flex-1 overflow-y-auto">
             {content}
           </main>
         </div>
       </div>
+      {dropping && (
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-6">
+          <div className="flex items-center gap-3 rounded-xl border-2 border-dashed border-brand bg-surface px-6 py-5 text-[15px] text-fg shadow-pop">
+            <FolderPlus aria-hidden size={22} className="text-brand-text" />
+            Drop a folder to add it to your project folders
+          </div>
+        </div>
+      )}
       <StatusBar />
+      <ContextMenuHost />
+      <ArchiveHost ctx={ctx} />
       {picker && (
         <ProjectPicker
           title="Go to"

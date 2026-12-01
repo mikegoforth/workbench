@@ -11,9 +11,10 @@ export class GitError extends Error {}
 
 /**
  * Run git in `dir`. GIT_TERMINAL_PROMPT=0 makes git fail instead of waiting
- * forever for credentials it can't ask for (there's no terminal here).
+ * forever for credentials it can't ask for (there's no terminal here). Throws
+ * a GitError with git's own reason. Cleanup (cleanupGit.ts) uses it too.
  */
-async function git(dir: string, args: string[], timeout: number) {
+export async function git(dir: string, args: string[], timeout: number) {
   try {
     return await run("git", args, {
       cwd: dir,

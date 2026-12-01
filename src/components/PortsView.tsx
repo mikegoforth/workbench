@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { EthernetPort, LoaderCircle, RefreshCw } from "lucide-react";
+import { EthernetPort, LoaderCircle } from "lucide-react";
 import type { ListeningPort, PortOwner, PortsResult } from "@/lib/types";
-import { Button, Chip, EmptyState, FilterBar, PageBody, TitleBar } from "./ui";
+import { Chip, EmptyState, FilterBar, PageBody } from "./ui";
 import PortsTree from "./PortsTree";
 import type { Ctx } from "./model";
+import { useRefresh } from "./useRefresh";
 
 // Light enough to poll while the page is open (lsof + ps, or netstat + one PowerShell call).
 const POLL_MS = 10_000;
@@ -90,6 +91,8 @@ export default function PortsView({ ctx }: { ctx: Ctx }) {
     setLoading(true);
     setCheck((n) => n + 1);
   };
+  // The top bar's refresh lists them again.
+  useRefresh(refresh);
 
   const all = useMemo(() => result?.ports ?? [], [result]);
   const q = query.trim().toLowerCase();
@@ -145,18 +148,13 @@ export default function PortsView({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <TitleBar
-        title="Ports"
-        actions={
-          <Button variant="ghost" icon={RefreshCw} spin={loading} onClick={refresh}>
-            Refresh
-          </Button>
-        }
-      />
+      {/* No page header: the tree leads, as on the Dashboard. The heading stays for screen readers. */}
+      <h1 className="sr-only">Ports</h1>
       <PageBody>
         <p className="mb-4 text-[13.5px] text-fg-2">Every TCP port listening on this computer and what holds it.</p>
         {/* No card: the tree sits on the page, like the Dashboard's, and its chips carry their own surface. */}
-        <div className="flex flex-col gap-2">
+        {/* While the top bar's refresh lists them again, the tree stays, dimmed. */}
+        <div aria-busy={loading} className={`flex flex-col gap-2 transition-opacity ${loading ? "opacity-60" : ""}`}>
           {filterBar}
           {error && (
             <p role="alert" className="rounded-lg border border-bad-line bg-bad-soft px-5 py-3 text-[13px] text-bad">

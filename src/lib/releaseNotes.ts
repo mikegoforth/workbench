@@ -1,7 +1,13 @@
 /**
- * What changed in each release, as shown in What's new (sidebar footer).
- * Written for the person using the app: features and fixes they'll notice,
- * not internal work like tests or refactors. Newest first.
+ * What changed in each release. What's new (click the version in the bar at
+ * the bottom of the window) and the update dialog show a release's
+ * highlights, with a link to its GitHub release, whose description lists
+ * every change (scripts/release-notes.mjs).
+ * Written for the person using the app, the way most apps write release
+ * notes: present tense, second person, plain words, no internal names.
+ * A new feature leads with its name ("Checks page: see every failing
+ * check…"); a fix reads "Fixed an issue where…". Fold small UI changes into
+ * one line ("Refreshed design: …"). Leave out tests and refactors. Newest first.
  *
  * Add notes in the PR that makes the change, under the next version (no date
  * yet). The app only shows versions up to the one it's running, so upcoming
@@ -16,130 +22,253 @@ export interface Release {
   /** Release day, YYYY-MM-DD. Unset until the version is released. */
   date?: string;
   summary?: string;
+  /**
+   * The few things worth knowing about, which is all What's new and the
+   * update dialog show (with a link to the full notes on GitHub): a short
+   * feature name ("Backup and restore") and one sentence on what you can do
+   * with it. Up to five. A test asks for them on the current version.
+   */
+  highlights?: { title: string; text: string }[];
+  /** Everything, for the GitHub release (scripts/release-notes.mjs). The app shows it only for a release without highlights. */
   changes: { kind: ChangeKind; text: string }[];
+}
+
+/** Where each version's full release notes are published (the GitHub release made from these notes). */
+export const RELEASES_URL = "https://github.com/mikegoforth/workbench/releases";
+
+export function releaseUrl(version: string): string {
+  return `${RELEASES_URL}/tag/v${version}`;
 }
 
 export const RELEASES: Release[] = [
   {
-    version: "0.1.5",
+    version: "1.1.0",
+    highlights: [
+      { title: "Update notifications", text: "See what's new in each update, and install it with one click." },
+      { title: "Menu bar access", text: "Open Workbench, Preferences, backups and updates from the menu bar." },
+      { title: "Backup and restore", text: "Save your settings, notes and todos to a file, and restore them anytime." },
+      { title: "Node.js optional", text: "Workbench no longer needs Node.js on macOS and Linux, except for JavaScript projects." },
+    ],
     changes: [
       {
         kind: "new",
-        text: "Branches that are both ahead and behind get one fix: Rebase shows what's coming in and which of your commits it will replay, then puts yours on top. If anything conflicts it backs out, so nothing changes. Push shows what it will send and is never forced. You can undo a rebase for 15 minutes, and Pull all updates every project that's only behind.",
+        text: "Cleanup page: find what takes up space or clutters your projects, such as Docker build cache, images and volumes nothing uses, stopped containers, folders a project can rebuild (like node_modules), merged branches and stashes, and clear what you pick after reviewing exactly what will go. A Dashboard tile shows how much space you can reclaim.",
       },
       {
         kind: "new",
-        text: "When a container fails, Running says why in plain words, for example that it ran out of memory and Docker stopped it, with its memory limit when the compose file sets one.",
+        text: "Archive projects: pack a project you're done with into a single file in your projects folder, with its history, uncommitted work and .env files, and restore it from the Archived page whenever you need it. Workbench checks the archive before it removes the folder. Archive a project from its ⋮ or right-click menu, or archive stale projects from Cleanup.",
       },
       {
         kind: "new",
-        text: "A Checks page lists every check that isn't passing: on each project's checked-out branch, on each repo's default branch, and on your open pull requests. A failed GitHub Actions run shows its log right there, and Re-run failed starts just the failed jobs again. The Dashboard's Checks button takes you to it. Needs `gh auth login`.",
+        text: "Status page: a status light for everything Workbench depends on, including GitHub, your GitHub sign-in and rate limit, Docker, Git, your project folders and Workbench's data, with the fix beside anything that needs one.",
       },
       {
         kind: "new",
-        text: "Your GitHub picture and username sit at the top right. Their menu holds the settings that were at the bottom of the sidebar: Preferences, Color theme, Projects folder, Hidden projects, and Setup when a tool needs fixing.",
+        text: "Update notifications: when a new version is available, Workbench shows what's new and lets you restart to install it.",
       },
       {
         kind: "new",
-        text: "A calendar on the right of the Dashboard marks the days you committed, across every project, and lists the chosen day's commits in order. Today brings it back to today and Last work jumps to the most recent day you worked. Turn it off in Preferences.",
+        text: "Backup and restore: save your settings, notes and todos to a file, and restore them at any time. Workbench keeps a copy of your current data before restoring.",
       },
       {
         kind: "new",
-        text: "Ports is a tree: every listening port under what holds it, grouped into Projects, Other containers and Other apps, with the branches to ports reachable from your network in amber and those to healthy containers' ports in green. Stopping what a project runs is on its page and on Running.",
+        text: "Menu bar icon: open Workbench, Preferences, backups and updates from the menu bar (the system tray on Windows and Linux). The icon changes when an update is ready.",
+      },
+      {
+        kind: "new",
+        text: "Alerts and running projects in the menu bar: the menu bar menu shows how many alerts you have and lists your running projects, each with Open and Stop. On macOS the Dock icon shows your alert count too.",
+      },
+      {
+        kind: "new",
+        text: "Open at Login: start Workbench when you log in, from the menu bar menu (macOS and Windows).",
+      },
+      {
+        kind: "new",
+        text: "Right-click menus: right-click a project, port or container for its actions, such as Open in Finder (File Explorer on Windows) or Copy Path, in the desktop app and in a browser.",
+      },
+      {
+        kind: "new",
+        text: "Keyboard shortcuts: in the desktop app, Cmd+1 to Cmd+9 open pages, Cmd+K opens search, Cmd+[ and Cmd+] go back and forward, and Cmd+R refreshes every project. On Windows and Linux, use Ctrl, with Alt+Left and Alt+Right to go back and forward.",
+      },
+      {
+        kind: "new",
+        text: "Drop a folder onto the desktop app's window to add it to your project folders.",
       },
       {
         kind: "changed",
-        text: "Containers is shorter: a stack with nothing running folds to one line with when it stopped and Start, a running container's uptime, CPU and memory sit under its state, and filters only show when they have something.",
+        text: "Desktop window: on macOS and Windows the top bar is now the window's title bar, with back and forward buttons beside search (your mouse's back and forward buttons work too), and the window reopens where you left it, at the same size.",
+      },
+      {
+        kind: "changed",
+        text: "Pull requests is now an inbox sorted by what to do next: pull requests to review, yours to fix, and yours ready to merge, with those waiting on others and drafts folded away.",
+      },
+      {
+        kind: "changed",
+        text: "Alerts groups problems by kind, failing ones first, with one fix for all of them where there is one, such as Pull all. Alerts has moved from the sidebar to a bell in the top bar.",
+      },
+      {
+        kind: "changed",
+        text: "The Commits page is now Activity: a day-by-day feed of every commit in your projects, by anyone, with filters for your own commits or one person's.",
+      },
+      {
+        kind: "changed",
+        text: "Todos is one list grouped by project: add a todo for any project from the top, tick it off, edit it in place, or delete it and undo.",
+      },
+      {
+        kind: "changed",
+        text: "The Dashboard is a grid of tiles for Alerts, Pull requests, Cleanup and running projects, beside the work calendar and recently opened projects.",
+      },
+      {
+        kind: "changed",
+        text: "Projects is a compact table, one line per project unless something needs you, and you can show only your projects or filter by author. Open in your editor is now in each project's ⋮ menu.",
+      },
+      {
+        kind: "changed",
+        text: "Containers shows each running stack as a card with its containers' health, uptime, ports, CPU, memory and logs, and folds stopped stacks into one list.",
+      },
+      {
+        kind: "changed",
+        text: "One refresh button: the top bar's refresh (Cmd+R in the desktop app) rescans every project and reloads the page you're on, in place of each page's own refresh button.",
+      },
+      {
+        kind: "changed",
+        text: "Node.js is now optional on macOS and Linux: Workbench opens without it, and only JavaScript projects need it. A project's page tells you when Node.js is missing or doesn't match the version the project requires.",
+      },
+      {
+        kind: "changed",
+        text: "What's new now shows the highlights of each release, with a link to its full release notes on GitHub. Earlier releases are one click away.",
+      },
+      {
+        kind: "changed",
+        text: "Refreshed design: the main pages no longer have title bars, every page sits on a dotted background, and everything you can click shows a pointing hand.",
       },
       {
         kind: "fixed",
-        text: "A background service that happened to start in a project's folder (a tool's daemon, say) no longer shows as that project's on Ports.",
+        text: "Fixed an issue where the desktop app didn't remember your color theme between launches.",
+      },
+      {
+        kind: "fixed",
+        text: "Fixed an issue where What's new didn't mark a new version's notes as unread after an update.",
+      },
+      {
+        kind: "fixed",
+        text: "Fixed an issue where Copy buttons didn't copy anything in the desktop app.",
+      },
+      {
+        kind: "fixed",
+        text: "Fixed an issue where the collapsed sidebar showed the failing Checks count in the accent color instead of red.",
+      },
+    ],
+  },
+  {
+    version: "1.0.0",
+    date: "2026-11-28",
+    highlights: [
+      { title: "Branch sync", text: "Rebase a branch that's ahead and behind in one click, and undo it if you need to." },
+      { title: "Checks", text: "See every failing check across your projects, and re-run failed jobs." },
+      { title: "Clearer alerts", text: "Find out why a container failed, with its logs one click away." },
+      { title: "Multiple project folders", text: "Keep your projects in more than one folder." },
+      { title: "A simpler Workbench", text: "A focused Dashboard, fewer pages, and project pages that fit on one screen." },
+    ],
+    summary:
+      "Workbench 1.0: calmer and simpler. Fewer pages and buttons, a Dashboard that says what needs you in plain words, project pages that fit on one screen, Ports as a tree, more than one projects folder, and running from source is local-only.",
+    changes: [
+      {
+        kind: "new",
+        text: "Branch sync: rebase a branch that's both ahead and behind in one click. Workbench cancels the rebase if anything conflicts, and you can undo it for 15 minutes. Pull all updates every project that's only behind.",
+      },
+      {
+        kind: "new",
+        text: "Checks page: see every failing check across your projects and pull requests, view logs from failed GitHub Actions runs, and re-run failed jobs. Requires the GitHub CLI.",
+      },
+      {
+        kind: "new",
+        text: "Container alerts: when a container fails, Alerts explains why in a few words, such as \"db out of memory\", with its logs one click away.",
+      },
+      {
+        kind: "new",
+        text: "Work calendar: the Dashboard shows the days you committed and what you worked on. You can turn it off in Preferences.",
+      },
+      {
+        kind: "new",
+        text: "Recently opened: return to your last five projects from the Dashboard.",
+      },
+      {
+        kind: "new",
+        text: "Multiple project folders: add folders in Preferences, and every folder inside them becomes a project.",
+      },
+      {
+        kind: "new",
+        text: "Ports overview: see every listening port grouped by what's using it, with ports reachable from your network highlighted.",
+      },
+      {
+        kind: "new",
+        text: "Container logs: a project's logs now open in a drawer at the bottom of its page.",
+      },
+      {
+        kind: "changed",
+        text: "The Dashboard now leads with what needs your attention: one line per issue, with the action that resolves it.",
+      },
+      {
+        kind: "changed",
+        text: "Simplified pages: project pages have three tabs instead of seven, and stopped stacks on Containers collapse to a single line. The Running page has been retired in favor of the Dashboard, project pages and Ports.",
+      },
+      {
+        kind: "changed",
+        text: "Clearer navigation: Needs attention is now Alerts, CI is now Checks, and Activity is now Commits. The sidebar lists only pages, and settings have moved to the account menu in the top right. Search still recognizes the old names.",
+      },
+      {
+        kind: "changed",
+        text: "Refreshed design: a new app icon, and updated buttons, tabs, menus and badges across all themes.",
+      },
+      {
+        kind: "changed",
+        text: "The Matrix, Cyberpunk and Crypto themes have been removed for now. If you were using one, Workbench switches to Light.",
+      },
+      {
+        kind: "changed",
+        text: "Project pages have a single address (?p=<name>), whichever page you open them from; Back still returns you there.",
+      },
+      {
+        kind: "changed",
+        text: "The app name is now capitalized as Workbench in the window title, setup, dialogs and messages.",
+      },
+      {
+        kind: "fixed",
+        text: "Fixed an issue where parked projects stayed hidden after their issues changed.",
+      },
+      {
+        kind: "fixed",
+        text: "Fixed an issue where a background service started in a project's folder appeared as part of that project on Ports.",
+      },
+      {
+        kind: "fixed",
+        text: "Fixed an issue in 0.1.4 where the Ports page showed the Containers page.",
       },
       {
         kind: "security",
-        text: "Running Workbench from source (npm run dev or npm start), it now listens on 127.0.0.1:3210, so only this computer can reach it. Before, it listened on every network interface at port 3000, where another machine on your network could use its API. The desktop app was already local-only.",
-      },
-      {
-        kind: "new",
-        text: "Add more project folders in Preferences, like a game launcher's library folders: every folder in one becomes a project. When two folders have a project with the same name, the second shows with its folder's name added, like amplen (repo).",
-      },
-      {
-        kind: "new",
-        text: "Recently opened on the Dashboard: the last five projects you opened, under the calendar, one click to go back. The same list in the desktop app and from source.",
-      },
-      {
-        kind: "new",
-        text: "The Dashboard's Alerts card says branch trouble in plain words (\"4 commits to push, 6 to pull · needs a rebase\"), and a row that needs more than a click has Fix, which opens that project's Alerts card.",
-      },
-      {
-        kind: "new",
-        text: "A project's container logs are in a drawer along the bottom of its page, on every tab. Click the bar to open it, or drag it up to the height you want; it stays that way as you move between projects.",
-      },
-      {
-        kind: "changed",
-        text: "A project's page is simpler: three tabs instead of seven. Details has the project on the left (GitHub's CI and pull requests for a GitHub repo, where you left off, Needs attention only when something does, and the dev environment) and your notes and todos on the right. Code has changed files and history; README has the README. Status shows once, in the title, with the project's folder and repo link under it.",
-      },
-      {
-        kind: "changed",
-        text: "The Dashboard's Running list names each running container, with its health and its own ports.",
-      },
-      {
-        kind: "changed",
-        text: "The sidebar is just your pages now. The button at its bottom right collapses it to icons and back (on small screens, ☰ at the top left opens it), and the version number sits in a small bar along the bottom of the window: click it for these notes.",
-      },
-      {
-        kind: "changed",
-        text: "The top bar is simpler: the project dropdown is gone, since it opened the same list as search. The search box (or ⌘K, or /) goes to any project or page.",
-      },
-      {
-        kind: "changed",
-        text: "Pages with clearer names, all saying what they list: Needs attention is now Alerts, CI is Checks, and Activity is Commits. Search still finds them by their old names.",
-      },
-      {
-        kind: "changed",
-        text: "The Running page is gone: the Dashboard shows what's running, with each container's health and ports, a project's page has its stacks, logs and Stop, and Ports has every port. The Dashboard itself is the workbench logo, top left, rather than a sidebar item.",
-      },
-      {
-        kind: "changed",
-        text: "A project's page has one address, ?p=<name>, whichever page you opened it from; Back still returns there.",
-      },
-      {
-        kind: "changed",
-        text: "The Dashboard leads with what to do next: every open issue as one line with its one action (Pull, Checks, Review, Logs, editor, terminal), failures first, then what's running and your open todos. It says when GitHub or a fetched branch may be out of date, and points out anything left running for days.",
-      },
-      {
-        kind: "changed",
-        text: "The app now calls itself Workbench, with a capital W, in its window title, setup, dialogs and messages.",
-      },
-      {
-        kind: "changed",
-        text: "A new icon: a dashboard of project tiles with a green status light, in the Dock or taskbar, the top bar and the browser tab.",
-      },
-      {
-        kind: "changed",
-        text: "A fresh look for buttons, tabs, menus, filters and badges, in every theme. Button tips also show when you reach a button with the keyboard, and a page's actions sit at the right end of its title bar.",
-      },
-      {
-        kind: "changed",
-        text: "The Matrix, Cyberpunk and Crypto themes are gone for now. If you were using one, Workbench switches to Light.",
-      },
-      {
-        kind: "fixed",
-        text: "A parked project now comes back as soon as its issues change. Before, if the same issues returned later, the old park kept hiding them.",
-      },
-      {
-        kind: "fixed",
-        text: "The Ports page now shows your listening ports. In 0.1.4 it showed the Containers page instead.",
+        text: "Hardened Workbench's local server against requests from other computers and from websites.",
       },
       {
         kind: "security",
-        text: "Workbench's local API refuses any write that isn't JSON before it reaches a feature, so a website you visit can't send it commands even when Workbench runs from source.",
+        text: "When run from source (npm run dev or npm start), Workbench now listens on 127.0.0.1:3210 only. Previously it listened on all network interfaces on port 3000, where other machines on your network could reach its API. The desktop app was already local-only.",
+      },
+      {
+        kind: "security",
+        text: "The local API now rejects any write request that isn't JSON before it reaches a feature, so websites can't send it commands, including when Workbench runs from source.",
       },
     ],
   },
   {
     version: "0.1.4",
     date: "2026-11-10",
+    highlights: [
+      { title: "Pull requests", text: "See every pull request waiting on your review, or opened by you, in one place." },
+      { title: "Color themes", text: "Choose from six color themes, including two high-contrast ones." },
+      { title: "Containers", text: "See every Docker container on your computer, grouped by project." },
+      { title: "Ports", text: "See what's listening on each port, and which ports other computers can reach." },
+      { title: "Your editor and terminal", text: "Open projects in the editor and terminal you prefer." },
+    ],
     changes: [
       {
         kind: "new",
@@ -194,6 +323,9 @@ export const RELEASES: Release[] = [
   {
     version: "0.1.3",
     date: "2026-11-09",
+    highlights: [
+      { title: "Security update", text: "Improves how Workbench keeps track of running dev servers and scripts." },
+    ],
     changes: [
       {
         kind: "security",
@@ -204,6 +336,11 @@ export const RELEASES: Release[] = [
   {
     version: "0.1.2",
     date: "2026-11-09",
+    highlights: [
+      { title: "Windows and Linux", text: "Workbench now runs on Windows and Linux, and installs its own updates." },
+      { title: "What's new", text: "See what changed in each release from inside Workbench." },
+      { title: "Security update", text: "Projects opened in VS Code no longer inherit Workbench's private settings." },
+    ],
     changes: [
       {
         kind: "new",
@@ -222,6 +359,11 @@ export const RELEASES: Release[] = [
   {
     version: "0.1.1",
     date: "2026-11-09",
+    highlights: [
+      { title: "Security update", text: "The README tab no longer opens files outside the project." },
+      { title: "Complete container logs", text: "Container logs show every line again, including progress bars." },
+      { title: "Node.js 22.12", text: "Setup now asks for Node.js 22.12 or later, which still gets security fixes." },
+    ],
     changes: [
       {
         kind: "security",
@@ -240,6 +382,11 @@ export const RELEASES: Release[] = [
   {
     version: "0.1.0",
     date: "2026-11-09",
+    highlights: [
+      { title: "Dashboard", text: "See what needs attention across all your projects in one place." },
+      { title: "One-click start", text: "Start and stop a project's containers and dev server in one click." },
+      { title: "Notes and todos", text: "Keep notes and todos next to each project's changes." },
+    ],
     summary: "The first release.",
     changes: [
       {

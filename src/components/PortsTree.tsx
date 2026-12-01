@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleCheck, Globe } from "lucide-react";
+import { ArrowRight, CircleCheck, ExternalLink, Globe, Hash, Link } from "lucide-react";
 import { ageShort } from "@/lib/format";
 import { layoutTree, portsTree, ROOT_ID, type TreeGroup, type TreeHolder, type TreeLeaf } from "@/lib/portsTree";
 import type { ListeningPort } from "@/lib/types";
+import { copyText, openContextMenu } from "./contextMenu";
 
 const PILL = 24;
 const PAD = 4;
@@ -245,7 +246,7 @@ function HolderNodes({
         </Pill>
       )}
       {h.leaves.map((l) => (
-        <LeafNode key={l.id} leaf={l} holder={h} x={x.leaf} w={leafW} style={at(l.id)} className={dim(l.id)} setHot={setHot} />
+        <LeafNode key={l.id} leaf={l} holder={h} x={x.leaf} w={leafW} style={at(l.id)} className={dim(l.id)} setHot={setHot} onOpenProject={onOpenProject} />
       ))}
     </>
   );
@@ -259,9 +260,11 @@ function LeafNode({
   style,
   className,
   setHot,
+  onOpenProject,
 }: {
   leaf: TreeLeaf;
   holder: TreeHolder;
+  onOpenProject: (project: string) => void;
   x: number;
   w: number;
   style: { top: number };
@@ -279,6 +282,15 @@ function LeafNode({
       onHover={() => setHot(l.id)}
       onFocus={() => setHot(l.id)}
       onBlur={() => setHot(null)}
+      onContextMenu={(e) =>
+        openContextMenu(e, `Port ${p.port}`, [
+          p.url ? { label: "Open in Browser", icon: ExternalLink, href: p.url } : null,
+          { label: "Copy Address", icon: Link, onSelect: () => copyText(p.url ?? `localhost:${p.port}`) },
+          { label: "Copy Port", icon: Hash, onSelect: () => copyText(String(p.port)) },
+          null,
+          holder.project ? { label: `Open ${holder.project}`, icon: ArrowRight, onSelect: () => onOpenProject(holder.project!) } : null,
+        ])
+      }
       aria-label={`Port ${p.port}, ${holder.label}${l.detail ? ` (${l.detail})` : ""}${l.healthy ? ", healthy container" : ""}. ${reach(p)}.`}
     >
       {l.network ? (
@@ -311,6 +323,7 @@ function Pill({
   onHover: () => void;
   children: React.ReactNode;
   onClick?: () => void;
+  onContextMenu?: (e: React.MouseEvent) => void;
   onFocus?: () => void;
   onBlur?: () => void;
   title?: string;

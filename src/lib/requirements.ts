@@ -51,6 +51,13 @@ export function atLeast(a: string, b: string): boolean {
   return true;
 }
 
+/**
+ * Workbench itself doesn't need Node: the desktop app runs on its own, and
+ * `npm run dev` already has one. Projects with a package.json do, to install
+ * and start, and each project's page says when its Node is missing or the
+ * wrong version (checks.ts). So it's optional, except on Windows, where
+ * Workbench starts every project through node.exe (WINDOWS_LAUNCHER in devenv.ts).
+ */
 async function checkNode(): Promise<Requirement> {
   const raw = await version("node");
   const found = raw?.replace(/^v/, "") ?? null;
@@ -59,7 +66,7 @@ async function checkNode(): Promise<Requirement> {
   const usesNvm = windows ? !!process.env.NVM_HOME : fs.existsSync(path.join(os.homedir(), ".nvm"));
   const help = [{ label: "Download Node.js", url: "https://nodejs.org/en/download" }];
   const minLabel = MIN_NODE.replace(/\.0$/, "");
-  const base = { id: "node" as const, name: "Node.js", need: `${minLabel} or later`, help };
+  const base = { id: "node" as const, name: "Node.js", need: `${minLabel} or later`, help, ...(windows ? {} : { optional: true }) };
 
   if (found && atLeast(found, MIN_NODE)) {
     return { ...base, ok: true, found, detail: `Version ${found}` };
@@ -67,9 +74,15 @@ async function checkNode(): Promise<Requirement> {
   const nvmHint = windows ? "You have nvm-windows: run nvm install lts, then nvm use lts" : "You have nvm: run nvm install --lts, then nvm alias default lts/*";
   const hint = usesNvm ? nvmHint : undefined;
   if (found) {
-    return { ...base, ok: false, found, detail: `Version ${found} is too old. Projects need ${minLabel} or later.`, hint };
+    const detail = windows
+      ? `Version ${found} is too old. Projects need ${minLabel} or later.`
+      : `Version ${found} is older than ${minLabel}, which current Next.js and Vite projects expect. A project that needs a newer one says so on its page.`;
+    return { ...base, ok: false, found, detail, hint };
   }
-  return { ...base, ok: false, found: null, detail: "Not found. It's needed to install dependencies and run dev servers.", hint };
+  const detail = windows
+    ? "Not found. Workbench starts projects with it on Windows, and it installs their dependencies."
+    : "Not found. JavaScript projects need it to install dependencies and start; everything else works without it.";
+  return { ...base, ok: false, found: null, detail, hint };
 }
 
 async function checkDocker(): Promise<Requirement> {

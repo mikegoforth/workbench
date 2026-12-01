@@ -1,16 +1,37 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, utilityProcess, type UtilityProcess } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  nativeTheme,
+  session,
+  shell,
+  screen,
+  Tray,
+  utilityProcess,
+  type MenuItemConstructorOptions,
+  type NativeImage,
+  type UtilityProcess,
+} from "electron";
 import { autoUpdater } from "electron-updater";
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { BackupError, backupFileName, createBackup, MAX_BACKUP_BYTES, parseBackup, restoreBackup, type Backup } from "../src/lib/backup";
+import { compareVersions, RELEASES } from "../src/lib/releaseNotes";
 import { loginShellPath } from "./shellPath";
-import type { UpdateStatus } from "./updateTypes";
+import { trayMenu, trayShowsUpdate, trayTooltip, type TrayAction, type TrayItem } from "./trayMenu";
+import { windowPlacement, type SavedWindow } from "./windowState";
+import type { DesktopCommand, DesktopPage, UpdateStatus } from "./updateTypes";
 
 /**
  * The desktop app: runs the Next.js standalone server on a free loopback port
- * with a real shell PATH, shows it in a window, and keeps it up to date.
+ * with a real shell PATH, shows it in a window, keeps it up to date, and puts
+ * an icon in the menu bar (Preferences, backups, updates).
  */
 
 const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
@@ -91,9 +112,13 @@ function runtimeServerDir(): string {
   return dir;
 }
 
+/** Workbench's settings and todos: the same folder `npm run dev` uses. */
+const dataDir = () => path.join(app.getPath("userData"), "data");
+
 let server: UtilityProcess | null = null;
 let origin: string | null = null;
 let win: BrowserWindow | null = null;
+let tray: Tray | null = null;
 let quitting = false;
 let status: UpdateStatus = { state: "idle", current: app.getVersion() };
 
@@ -120,16 +145,43 @@ function log(message: string) {
 
 // ---- Server ----
 
-function freePort(): Promise<number> {
+/** Listens on `port` (0: any free one) for a moment; resolves with the port, or rejects if it's taken. */
+function probePort(port: number): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = net.createServer();
     probe.unref();
     probe.on("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(port));
+    probe.listen(port, "127.0.0.1", () => {
+      const { port: bound } = probe.address() as net.AddressInfo;
+      probe.close(() => resolve(bound));
     });
   });
+}
+
+const portFile = () => path.join(app.getPath("userData"), "server-port");
+
+/**
+ * The port the last launch used, when it's still free, else a new free one
+ * (remembered for next time). The page's address includes the port, and the
+ * browser keeps what the page stores (color theme, which release notes you've
+ * read, the update prompt) per address, so a new port every launch would
+ * forget it all.
+ */
+async function serverPort(): Promise<number> {
+  try {
+    const saved = Number(fs.readFileSync(portFile(), "utf-8").trim());
+    if (Number.isInteger(saved) && saved >= 1024 && saved <= 65535) return await probePort(saved);
+  } catch {
+    // No saved port, or it's taken now.
+  }
+  const port = await probePort(0);
+  try {
+    fs.mkdirSync(path.dirname(portFile()), { recursive: true });
+    fs.writeFileSync(portFile(), String(port));
+  } catch (error) {
+    log(`couldn't save the server port: ${(error as Error).message}`);
+  }
+  return port;
 }
 
 async function waitUntilUp(url: string) {
@@ -153,7 +205,7 @@ async function startServer(): Promise<string> {
   }
   const serverDir = runtimeServerDir();
   const serverJs = path.join(serverDir, "server.js");
-  const [port, PATH] = await Promise.all([freePort(), loginShellPath()]);
+  const [port, PATH] = await Promise.all([serverPort(), loginShellPath()]);
   log(`starting server on 127.0.0.1:${port}`);
 
   server = utilityProcess.fork(serverJs, [], {
@@ -171,7 +223,7 @@ async function startServer(): Promise<string> {
       NODE_ENV: "production",
       NEXT_TELEMETRY_DISABLED: "1",
       // The same folder `npm run dev` uses, so both share settings and running dev servers.
-      WORKBENCH_DATA_DIR: path.join(app.getPath("userData"), "data"),
+      WORKBENCH_DATA_DIR: dataDir(),
       WORKBENCH_API_TOKEN: apiToken,
     },
   });
@@ -199,6 +251,15 @@ function stopServer() {
 
 // ---- Window ----
 
+/** A URL's origin, or undefined if it isn't one. */
+function safeOrigin(url: string | undefined): string | undefined {
+  try {
+    return url ? new URL(url).origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function openExternal(url: string) {
   if (/^(https?|mailto):/i.test(url)) shell.openExternal(url);
 }
@@ -206,7 +267,9 @@ function openExternal(url: string) {
 /**
  * The window's session: every request to the server carries the launch token,
  * and every permission request (camera, microphone, notifications…) is
- * refused, since nothing in workbench uses them.
+ * refused, since nothing in workbench uses them. The one exception is the
+ * app's own page writing text to the clipboard (its Copy buttons and menu
+ * items); it can never read the clipboard.
  */
 function secureSession(appOrigin: string) {
   const ses = session.defaultSession;
@@ -214,8 +277,9 @@ function secureSession(appOrigin: string) {
     if (new URL(details.url).origin === appOrigin) details.requestHeaders[TOKEN_HEADER] = apiToken;
     callback({ requestHeaders: details.requestHeaders });
   });
-  ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  ses.setPermissionCheckHandler(() => false);
+  const allowed = (permission: string, origin: string | undefined) => permission === "clipboard-sanitized-write" && origin === appOrigin;
+  ses.setPermissionRequestHandler((_contents, permission, callback, details) => callback(allowed(permission, safeOrigin(details.requestingUrl))));
+  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => allowed(permission, safeOrigin(requestingOrigin)));
   // Failed API calls from the window go in main.log (a 403 here would mean the token isn't being sent).
   ses.webRequest.onCompleted({ urls: ["http://127.0.0.1/*"] }, (details) => {
     const url = new URL(details.url);
@@ -225,18 +289,84 @@ function secureSession(appOrigin: string) {
   });
 }
 
-function createWindow() {
+// ---- The window's frame ----
+
+/** The page's top bar in the desktop app (--appbar-h in globals.css), which is also the title bar. */
+const TITLE_BAR_HEIGHT = 48;
+const WINDOW_SIZES = { width: 1440, height: 920, minWidth: 820, minHeight: 560 };
+const dark = () => nativeTheme.shouldUseDarkColors;
+
+/**
+ * macOS and Windows hide the system title bar and draw the window buttons over
+ * the page's top bar, as most desktop apps do: the macOS buttons centered at its
+ * left, Windows' (in the bar's colors, which the page keeps in step with the
+ * theme) at its right. Linux keeps its own title bar: window managers differ too
+ * much there.
+ */
+function titleBarOptions(): Electron.BrowserWindowConstructorOptions {
+  if (process.platform === "darwin") {
+    return { titleBarStyle: "hidden", trafficLightPosition: { x: 18, y: Math.round((TITLE_BAR_HEIGHT - 14) / 2) } };
+  }
+  if (process.platform === "win32") {
+    return {
+      titleBarStyle: "hidden",
+      titleBarOverlay: { color: dark() ? "#18181a" : "#f7f7f8", symbolColor: dark() ? "#e6e6ea" : "#1d1d20", height: TITLE_BAR_HEIGHT - 1 },
+    };
+  }
+  return {};
+}
+
+const windowStateFile = () => path.join(app.getPath("userData"), "window-state.json");
+
+function readWindowState(): unknown {
+  try {
+    return JSON.parse(fs.readFileSync(windowStateFile(), "utf-8"));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The window's size and place (its size before maximizing or full screen), for next launch. */
+function saveWindowState(window: BrowserWindow) {
+  const state: SavedWindow = { bounds: window.getNormalBounds(), maximized: window.isMaximized() };
+  try {
+    fs.writeFileSync(windowStateFile(), JSON.stringify(state));
+  } catch (error) {
+    log(`couldn't save the window's size: ${(error as Error).message}`);
+  }
+}
+
+function goBack() {
+  const history = win?.webContents.navigationHistory;
+  if (history?.canGoBack()) history.goBack();
+}
+
+function goForward() {
+  const history = win?.webContents.navigationHistory;
+  if (history?.canGoForward()) history.goForward();
+}
+
+/** Opens the window at `route` (an address in the app, like "/?view=preferences"), where it last was. */
+function createWindow(route = "/") {
   if (!origin) return;
   const appOrigin = origin;
-  win = new BrowserWindow({
-    width: 1440,
-    height: 920,
-    minWidth: 820,
-    minHeight: 560,
+  const place = windowPlacement(
+    readWindowState(),
+    [screen.getPrimaryDisplay(), ...screen.getAllDisplays()].map((d) => d.workArea),
+    WINDOW_SIZES
+  );
+  const window = new BrowserWindow({
+    x: place.x,
+    y: place.y,
+    width: place.width,
+    height: place.height,
+    minWidth: WINDOW_SIZES.minWidth,
+    minHeight: WINDOW_SIZES.minHeight,
     title: "Workbench",
     show: false,
     // The page's --bg, so the window doesn't flash white before it paints.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1b1d" : "#f7f7f8",
+    backgroundColor: dark() ? "#1b1b1d" : "#f7f7f8",
+    ...titleBarOptions(),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -244,23 +374,97 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
-  win.once("ready-to-show", () => win?.show());
-  win.webContents.on("did-finish-load", () => log("window loaded"));
+  win = window;
+  if (place.maximized) window.maximize();
+  window.once("ready-to-show", () => window.show());
+  window.webContents.on("did-finish-load", () => {
+    log("window loaded");
+    window.webContents.send("window:full-screen", window.isFullScreen());
+  });
   // GitHub, CI and PR links open in the default browser, never inside the app.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  window.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url);
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (event, url) => {
+  window.webContents.on("will-navigate", (event, url) => {
     if (new URL(url).origin !== appOrigin) {
       event.preventDefault();
       openExternal(url);
     }
   });
-  win.on("closed", () => {
-    win = null;
+  // The macOS window buttons disappear in full screen; the page gives their space back.
+  window.on("enter-full-screen", () => window.webContents.send("window:full-screen", true));
+  window.on("leave-full-screen", () => window.webContents.send("window:full-screen", false));
+  // A three-finger swipe (macOS) goes back or forward, as in a browser.
+  window.on("swipe", (_event, direction) => {
+    if (direction === "right") goBack();
+    else if (direction === "left") goForward();
   });
-  win.loadURL(appOrigin);
+  // Saved as it moves too, so a crash or a forced quit doesn't lose it.
+  let saveTimer: NodeJS.Timeout | undefined;
+  const saveSoon = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveWindowState(window), 500);
+  };
+  window.on("resize", saveSoon);
+  window.on("move", saveSoon);
+  window.on("maximize", saveSoon);
+  window.on("unmaximize", saveSoon);
+  window.on("close", () => {
+    clearTimeout(saveTimer);
+    saveWindowState(window);
+  });
+  window.on("closed", () => {
+    if (win === window) win = null;
+  });
+  window.loadURL(new URL(route, appOrigin).href);
+}
+
+// Windows: keep the window buttons in the top bar's colors (useTitleBarColors in AppBar.tsx).
+const CSS_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i;
+ipcMain.on("window:title-bar-colors", (event, colors: { background?: unknown; foreground?: unknown }) => {
+  if (process.platform !== "win32" || !win || event.sender !== win.webContents) return;
+  const { background, foreground } = colors ?? {};
+  if (typeof background !== "string" || typeof foreground !== "string" || !CSS_COLOR.test(background) || !CSS_COLOR.test(foreground)) return;
+  win.setTitleBarOverlay({ color: background, symbolColor: foreground, height: TITLE_BAR_HEIGHT - 1 });
+});
+
+// Windows: the menus (File, Edit, View, Go), from the top bar's menu button, since a window
+// without a system title bar has no menu bar.
+ipcMain.on("window:app-menu", (event) => {
+  if (process.platform !== "win32" || !win || event.sender !== win.webContents) return;
+  Menu.getApplicationMenu()?.popup({ window: win, x: 8, y: TITLE_BAR_HEIGHT });
+});
+
+/** Brings the window forward, opening it at `route` if it was closed (macOS keeps running without one). */
+function showWindow(route = "/") {
+  if (!win) return createWindow(route);
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+/** Shows one of the page's own pages: in the window if it's up, else in a new one that opens there. */
+function openPage(page: DesktopPage) {
+  const route = `/?view=${page}`;
+  if (win && !win.webContents.isLoading()) win.webContents.send("app:open-page", page);
+  else if (win && origin) win.loadURL(new URL(route, origin).href);
+  showWindow(route);
+}
+
+/** The Go and View menus' commands, done by the page (it has the search box and the scan). */
+function sendCommand(command: DesktopCommand) {
+  if (!win) return;
+  showWindow();
+  win.webContents.send("app:command", command);
+}
+
+/**
+ * Brings Workbench in front of other apps, so a dialog opened from the
+ * menu-bar icon (while another app is active) isn't hidden behind them.
+ */
+function focusApp() {
+  app.focus({ steal: true });
 }
 
 // ---- Updates ----
@@ -268,6 +472,64 @@ function createWindow() {
 function setStatus(next: UpdateStatus) {
   status = next;
   win?.webContents.send("update:status", next);
+  refreshTray();
+}
+
+/** Restarts into a downloaded update. Dev servers started from Workbench keep running. */
+function installUpdate() {
+  if (status.state !== "ready") return;
+  if (status.preview) return void finishPreview(status.version);
+  stopServer();
+  autoUpdater.quitAndInstall();
+}
+
+// ---- Update preview (development builds only) ----
+
+const PREVIEW_STATES = ["ready", "downloading", "manual"] as const;
+type PreviewState = (typeof PREVIEW_STATES)[number];
+
+/**
+ * `WORKBENCH_UPDATE_PREVIEW=ready npm run desktop` (or downloading, or manual)
+ * pretends the newest version in src/lib/releaseNotes.ts is out, with its
+ * notes, so the update dialog, the bar at the bottom, the menu-bar icon and
+ * its menu can be tried without a release. Nothing is downloaded or
+ * installed. Packaged apps ignore it.
+ */
+const updatePreview: PreviewState | null = app.isPackaged ? null : (PREVIEW_STATES.find((s) => s === process.env.WORKBENCH_UPDATE_PREVIEW) ?? null);
+
+function startUpdatePreview(state: PreviewState) {
+  const current = app.getVersion();
+  const newest = RELEASES[0];
+  const newer = compareVersions(newest.version, current) > 0;
+  const offered = {
+    current,
+    version: newer ? newest.version : `${current}-preview`,
+    notes: newer ? { date: newest.date, summary: newest.summary, highlights: newest.highlights, changes: newest.changes } : undefined,
+    // This repo's releases page, for the dialog's links.
+    releaseUrl: "https://github.com/mikegoforth/workbench/releases",
+    preview: true,
+  };
+  log(`[update] preview: pretending ${offered.version} is out (${state})`);
+  if (state === "manual") return setStatus({ state: "manual", ...offered, url: offered.releaseUrl });
+  if (state === "ready") return setStatus({ state: "ready", ...offered });
+  let percent = 0;
+  setStatus({ state: "downloading", ...offered, percent });
+  const timer = setInterval(() => {
+    percent += 2;
+    if (percent < 100) setStatus({ state: "downloading", ...offered, percent });
+    else {
+      clearInterval(timer);
+      setStatus({ state: "ready", ...offered });
+    }
+  }, 200);
+}
+
+/** Restart to update, pretended: says what would happen, then carries on as if it had. */
+async function finishPreview(version: string) {
+  focusApp();
+  await dialog.showMessageBox({ message: "Update preview", detail: `The installed app would now quit, install ${version} and open again. This is a development build, so nothing changes.` });
+  setStatus({ state: "idle", current: app.getVersion() });
+  win?.webContents.reload();
 }
 
 /**
@@ -314,7 +576,14 @@ function releaseUrl(version: string): string {
 
 async function checkForUpdates({ fromMenu = false } = {}) {
   if (!app.isPackaged) {
-    if (fromMenu) dialog.showMessageBox({ message: "Updates are only checked in the installed app." });
+    if (fromMenu) {
+      dialog.showMessageBox({
+        message: "This development build doesn't check for updates",
+        detail:
+          "The installed app checks GitHub's releases when it opens, every 4 hours, and from this menu.\n\n" +
+          "To try the update screens here, start it with:\nWORKBENCH_UPDATE_PREVIEW=ready npm run desktop\n(or downloading, or manual)",
+      });
+    }
     return;
   }
   if (!hasUpdateFeed()) {
@@ -333,7 +602,10 @@ async function checkForUpdates({ fromMenu = false } = {}) {
 }
 
 async function setupUpdates() {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged) {
+    if (updatePreview) startUpdatePreview(updatePreview);
+    return;
+  }
   if (!hasUpdateFeed()) {
     log("[update] no release feed in this build: updates are off");
     return;
@@ -358,17 +630,19 @@ async function setupUpdates() {
   };
 
   let offered: string | null = null;
-  const manual = (version: string) => setStatus({ state: "manual", current, version, url: releaseUrl(version) });
+  const offer = (version: string) => ({ current, version, releaseUrl: releaseUrl(version) || undefined });
+  const manual = (version: string) => setStatus({ state: "manual", ...offer(version), url: releaseUrl(version) });
 
   autoUpdater.on("update-available", (info) => {
     offered = info.version;
-    if (install) setStatus({ state: "downloading", current, version: info.version });
+    if (install) setStatus({ state: "downloading", ...offer(info.version) });
     else manual(info.version);
   });
   autoUpdater.on("download-progress", (progress) => {
-    if (status.state === "downloading") setStatus({ ...status, percent: Math.round(progress.percent) });
+    const percent = Math.round(progress.percent);
+    if (status.state === "downloading" && status.percent !== percent) setStatus({ ...status, percent });
   });
-  autoUpdater.on("update-downloaded", (info) => setStatus({ state: "ready", current, version: info.version }));
+  autoUpdater.on("update-downloaded", (info) => setStatus({ state: "ready", ...offer(info.version) }));
   autoUpdater.on("error", (error) => {
     log(`[update] ${error?.stack ?? error}`);
     // Found a version but couldn't download or install it: offer the download instead.
@@ -384,22 +658,296 @@ ipcMain.on("app:version", (event) => {
 });
 ipcMain.handle("update:get", () => status);
 ipcMain.handle("update:check", () => checkForUpdates());
-ipcMain.handle("update:install", () => {
-  if (status.state !== "ready") return;
-  stopServer();
-  autoUpdater.quitAndInstall();
+ipcMain.handle("update:install", () => installUpdate());
+
+// ---- Backups (settings and todos; see src/lib/backup.ts) ----
+
+const SHOW_FILE = process.platform === "darwin" ? "Show in Finder" : process.platform === "win32" ? "Show in Explorer" : "Show in Folder";
+const BACKUP_FILTERS = [{ name: "Workbench backup", extensions: ["json"] }];
+
+async function backUp() {
+  focusApp();
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title: "Back Up Settings and Todos",
+    buttonLabel: "Back Up",
+    defaultPath: path.join(app.getPath("documents"), backupFileName()),
+    filters: BACKUP_FILTERS,
+  });
+  if (canceled || !filePath) return;
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(createBackup(dataDir(), app.getVersion()), null, 2));
+    log(`[backup] saved ${filePath}`);
+  } catch (error) {
+    log(`[backup] couldn't save ${filePath}: ${(error as Error).stack ?? error}`);
+    dialog.showMessageBox({ type: "warning", message: "Couldn't back up", detail: (error as Error).message });
+    return;
+  }
+  const { response } = await dialog.showMessageBox({
+    message: "Backed up",
+    detail: `Your settings and todos are saved in ${filePath}. Restore it from the menu-bar icon or the Workbench menu.`,
+    buttons: ["OK", SHOW_FILE],
+  });
+  if (response === 1) shell.showItemInFolder(filePath);
+}
+
+async function restore() {
+  focusApp();
+  const { canceled, filePaths } = await dialog.showOpenDialog({
+    title: "Restore from Backup",
+    buttonLabel: "Choose",
+    defaultPath: app.getPath("documents"),
+    properties: ["openFile"],
+    filters: BACKUP_FILTERS,
+  });
+  const file = filePaths[0];
+  if (canceled || !file) return;
+
+  let backup: Backup;
+  try {
+    if (fs.statSync(file).size > MAX_BACKUP_BYTES) throw new BackupError("This file is too big to be a Workbench backup.");
+    backup = parseBackup(fs.readFileSync(file, "utf-8"));
+  } catch (error) {
+    const detail = error instanceof BackupError ? error.message : `Couldn't read ${path.basename(file)}: ${(error as Error).message}`;
+    dialog.showMessageBox({ type: "warning", message: "Couldn't restore", detail });
+    return;
+  }
+
+  const made = new Date(backup.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const { response } = await dialog.showMessageBox({
+    type: "question",
+    message: "Replace your settings and todos with this backup?",
+    detail: `It's from ${made}${backup.appVersion ? ` (Workbench ${backup.appVersion})` : ""}. What you have now is saved first, so you can go back to it.`,
+    buttons: ["Restore", "Cancel"],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response !== 0) return;
+
+  let saved: string;
+  try {
+    saved = restoreBackup(dataDir(), backup, app.getVersion());
+    log(`[backup] restored ${file}; what was there is in ${saved}`);
+  } catch (error) {
+    log(`[backup] couldn't restore ${file}: ${(error as Error).stack ?? error}`);
+    dialog.showMessageBox({ type: "warning", message: "Couldn't restore", detail: (error as Error).message });
+    return;
+  }
+  // The page reads settings and todos again.
+  if (win) win.webContents.reload();
+  showWindow();
+  const { response: reveal } = await dialog.showMessageBox({
+    message: "Restored",
+    detail: `What you had before is saved in ${saved}. Restore that file to go back to it.`,
+    buttons: ["OK", SHOW_FILE],
+  });
+  if (reveal === 1) shell.showItemInFolder(saved);
+}
+
+// ---- Menu-bar icon (macOS menu bar; the notification area on Windows and Linux) ----
+
+// What the menu shows besides updates (trayMenu.ts): the page's Alerts count, the projects
+// running (checked with the server every 20 seconds, so it's right with the window closed),
+// and Open at Login, which only an installed macOS or Windows app can set.
+let alertCount = 0;
+let runningProjects: string[] = [];
+const loginItemsWork = () => app.isPackaged && (process.platform === "darwin" || process.platform === "win32");
+
+/** The server's API, as the window calls it (with this launch's token). */
+async function serverApi<T>(pathname: string, body?: unknown): Promise<T> {
+  if (!origin) throw new Error("Workbench's server isn't running");
+  const res = await fetch(new URL(pathname, origin), {
+    method: body === undefined ? "GET" : "POST",
+    headers: { [TOKEN_HEADER]: apiToken, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = (await res.json().catch(() => null)) as { error?: string } | null;
+  if (!res.ok) throw new Error(json?.error ?? `The server answered ${res.status}`);
+  return json as T;
+}
+
+async function refreshRunning() {
+  try {
+    const { running } = await serverApi<{ running: string[] }>("/api/dev/running");
+    const next = Array.isArray(running) ? running.filter((n): n is string => typeof n === "string").sort((a, b) => a.localeCompare(b)) : [];
+    if (next.join("\n") !== runningProjects.join("\n")) {
+      runningProjects = next;
+      refreshTray();
+    }
+  } catch (error) {
+    log(`[tray] couldn't list running projects: ${(error as Error).message}`);
+  }
+}
+
+async function stopProject(project: string) {
+  try {
+    await serverApi("/api/dev", { projectName: project, action: "stop" });
+  } catch (error) {
+    focusApp();
+    dialog.showMessageBox({ type: "warning", message: `Couldn't stop ${project}`, detail: (error as Error).message });
+  }
+  void refreshRunning();
+}
+
+/** Opens a project's page: in the window if it's up, else in a new one that opens there. */
+function openProject(project: string) {
+  const route = `/?p=${encodeURIComponent(project)}`;
+  if (win && !win.webContents.isLoading()) win.webContents.send("app:open-project", project);
+  else if (win && origin) win.loadURL(new URL(route, origin).href);
+  showWindow(route);
+}
+
+const TRAY_ACTIONS: Record<TrayAction, (item: { project?: string }) => void> = {
+  open: () => showWindow(),
+  alerts: () => openPage("attention"),
+  "open-project": ({ project }) => project && openProject(project),
+  "stop-project": ({ project }) => project && void stopProject(project),
+  login: () => {
+    app.setLoginItemSettings({ openAtLogin: !app.getLoginItemSettings().openAtLogin });
+    refreshTray();
+  },
+  preferences: () => openPage("preferences"),
+  backup: () => void backUp(),
+  restore: () => void restore(),
+  check: () => {
+    focusApp();
+    void checkForUpdates({ fromMenu: true });
+  },
+  install: installUpdate,
+  download: () => {
+    if (status.state === "manual") openExternal(status.url || status.releaseUrl || "");
+  },
+  quit: () => app.quit(),
+};
+
+const trayIcons = new Map<boolean, NativeImage>();
+
+/**
+ * macOS: a template image (black with transparency, which macOS colors to suit
+ * the menu bar). Windows and Linux: the app icon. Each at 1x and 2x, with a
+ * second pair marking an update that's waiting. From electron/resources/tray.
+ */
+function trayIcon(update: boolean): NativeImage {
+  const cached = trayIcons.get(update);
+  if (cached) return cached;
+  const mac = process.platform === "darwin";
+  const name = `${mac ? "template" : "color"}${update ? "-update" : ""}`;
+  const image = nativeImage.createEmpty();
+  for (const scaleFactor of [1, 2]) {
+    const png = fs.readFileSync(path.join(__dirname, "tray", `${name}${scaleFactor === 2 ? "@2x" : ""}.png`));
+    image.addRepresentation({ scaleFactor, dataURL: `data:image/png;base64,${png.toString("base64")}` });
+  }
+  if (mac) image.setTemplateImage(true);
+  trayIcons.set(update, image);
+  return image;
+}
+
+function menuItem(item: TrayItem): MenuItemConstructorOptions {
+  if ("separator" in item) return { type: "separator" };
+  const run = item.action && TRAY_ACTIONS[item.action];
+  return {
+    label: item.label,
+    enabled: item.enabled ?? true,
+    ...(item.checked === undefined ? {} : { type: "checkbox" as const, checked: item.checked }),
+    ...(item.submenu ? { submenu: item.submenu.map(menuItem) } : {}),
+    click: run ? () => run(item) : undefined,
+  };
+}
+
+function setupTray() {
+  try {
+    tray = new Tray(trayIcon(false));
+  } catch (error) {
+    // A Linux desktop without a notification area: the app works without it.
+    log(`[tray] no menu-bar icon: ${(error as Error).stack ?? error}`);
+    return;
+  }
+  // Windows: clicking the icon opens Workbench; the menu is on right-click.
+  if (process.platform === "win32") tray.on("click", () => showWindow());
+  refreshTray();
+}
+
+/** The icon, tooltip and menu for the current update status. */
+function refreshTray() {
+  if (!tray) return;
+  const openAtLogin = loginItemsWork() ? app.getLoginItemSettings().openAtLogin : null;
+  tray.setImage(trayIcon(trayShowsUpdate(status)));
+  tray.setToolTip(trayTooltip(status, alertCount));
+  tray.setContextMenu(Menu.buildFromTemplate(trayMenu(status, { alerts: alertCount, running: runningProjects, openAtLogin }).map(menuItem)));
+}
+
+// The Alerts count, from the page (the sidebar's badge): on the Dock icon (macOS; the launcher
+// on some Linux desktops) and in the menu-bar menu.
+ipcMain.on("window:alert-count", (event, count: unknown) => {
+  if (!win || event.sender !== win.webContents || typeof count !== "number" || !Number.isInteger(count) || count < 0) return;
+  if (count === alertCount) return;
+  alertCount = Math.min(count, 9999);
+  app.setBadgeCount(alertCount);
+  refreshTray();
 });
 
 // ---- Menu ----
 
 function buildMenu() {
   const checkForUpdatesItem = { label: "Check for Updates…", click: () => checkForUpdates({ fromMenu: true }) };
+  // Also in the menu-bar icon's menu, but that icon can be hidden (behind a
+  // MacBook's notch, or on a Linux desktop without a notification area).
+  const settingsItems: MenuItemConstructorOptions[] = [
+    { label: "Preferences…", accelerator: "CmdOrCtrl+,", click: () => openPage("preferences") },
+    { label: "Back Up Settings and Todos…", click: () => void backUp() },
+    { label: "Restore from Backup…", click: () => void restore() },
+  ];
+  // The pages in the sidebar's order, Cmd+1 to Cmd+9 (Ctrl elsewhere), as in most tabbed apps.
+  const pages: [DesktopPage, string][] = [
+    ["dashboard", "Dashboard"],
+    ["projects", "Projects"],
+    ["containers", "Containers"],
+    ["ports", "Ports"],
+    ["attention", "Alerts"],
+    ["ci", "Checks"],
+    ["pulls", "Pull Requests"],
+    ["activity", "Activity"],
+    ["todos", "Todos"],
+  ];
+  const goMenu: MenuItemConstructorOptions = {
+    label: "&Go",
+    submenu: [
+      { label: "Back", accelerator: process.platform === "darwin" ? "Cmd+[" : "Alt+Left", click: goBack },
+      { label: "Forward", accelerator: process.platform === "darwin" ? "Cmd+]" : "Alt+Right", click: goForward },
+      { type: "separator" },
+      // The page handles the key itself (it also takes /), so macOS only shows it here.
+      { label: "Go to Project or Page…", accelerator: "CmdOrCtrl+K", registerAccelerator: false, click: () => sendCommand("search") },
+      { type: "separator" },
+      ...pages.map(([page, label], i): MenuItemConstructorOptions => ({ label, accelerator: `CmdOrCtrl+${i + 1}`, click: () => openPage(page) })),
+      { type: "separator" },
+      // Utilities: past Cmd+9, so no shortcut.
+      { label: "Cleanup", click: () => openPage("cleanup") },
+      { label: "Archived", click: () => openPage("archived") },
+      { label: "Status", click: () => openPage("status") },
+    ],
+  };
+  // The standard View menu, with Cmd+R refreshing every project and the page on screen (the
+  // top bar's refresh button) rather than reloading the window, which moves to Shift+Cmd+R.
+  const viewMenu: MenuItemConstructorOptions = {
+    label: "&View",
+    submenu: [
+      { label: "Refresh", accelerator: "CmdOrCtrl+R", click: () => sendCommand("rescan") },
+      { label: "Reload Window", accelerator: "Shift+CmdOrCtrl+R", click: () => win?.webContents.reload() },
+      { role: "toggleDevTools" },
+      { type: "separator" },
+      { role: "resetZoom" },
+      { role: "zoomIn" },
+      { role: "zoomOut" },
+      { type: "separator" },
+      { role: "togglefullscreen" },
+    ],
+  };
   // Linux and Windows: a window menu bar instead of the macOS app menu.
   if (process.platform !== "darwin") {
     return Menu.buildFromTemplate([
-      { label: "&File", submenu: [checkForUpdatesItem, { type: "separator" }, { role: "quit" }] },
+      { label: "&File", submenu: [...settingsItems, { type: "separator" }, checkForUpdatesItem, { type: "separator" }, { role: "quit" }] },
       { role: "editMenu" },
-      { role: "viewMenu" },
+      viewMenu,
+      goMenu,
       { label: "&Help", submenu: [{ role: "about" }] },
     ]);
   }
@@ -409,6 +957,8 @@ function buildMenu() {
       submenu: [
         { role: "about" },
         checkForUpdatesItem,
+        { type: "separator" },
+        ...settingsItems,
         { type: "separator" },
         { role: "services" },
         { type: "separator" },
@@ -420,7 +970,8 @@ function buildMenu() {
       ],
     },
     { role: "editMenu" },
-    { role: "viewMenu" },
+    viewMenu,
+    goMenu,
     { role: "windowMenu" },
   ]);
 }
@@ -430,13 +981,12 @@ function buildMenu() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (!win) return createWindow();
-    if (win.isMinimized()) win.restore();
-    win.focus();
-  });
+  app.on("second-instance", () => showWindow());
 
   app.whenReady().then(async () => {
+    // `npm run desktop` runs the plain Electron app, so the Dock and dialogs
+    // would show Electron's icon. (The packaged app has its own.)
+    if (!app.isPackaged) app.dock?.setIcon(path.join(app.getAppPath(), "electron", "resources", "dev-dock.png"));
     Menu.setApplicationMenu(buildMenu());
     try {
       origin = await startServer();
@@ -449,6 +999,9 @@ if (!app.requestSingleInstanceLock()) {
     }
     secureSession(origin);
     createWindow();
+    setupTray();
+    void refreshRunning();
+    setInterval(() => void refreshRunning(), 20_000);
     setupUpdates();
   });
 

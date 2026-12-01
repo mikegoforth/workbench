@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { editorLabel, terminalButtonLabel } from "@/lib/preferences";
+import { editorLabel, fileManagerLabel, terminalButtonLabel } from "@/lib/preferences";
 import type { PreferencesInfo } from "@/lib/types";
 
 /*
@@ -51,11 +51,18 @@ export function usePreferences(): PreferencesInfo | null {
   return info;
 }
 
-/** How buttons name the editor and terminal ("VS Code" and "Terminal" until loaded, as they always read). */
-export function useAppLabels(): { editor: string; terminal: string } {
+/** How buttons name the editor, terminal and file manager ("VS Code", "Terminal" and "Finder" until loaded). */
+export function useAppLabels(): AppLabels {
   const info = usePreferences();
   return {
     editor: info ? editorLabel(info.preferences.editor) : "VS Code",
     terminal: info ? terminalButtonLabel(info.preferences.terminal) : "Terminal",
+    files: info ? fileManagerLabel(info.platform) : "Finder",
   };
+}
+
+export interface AppLabels {
+  editor: string;
+  terminal: string;
+  files: string;
 }

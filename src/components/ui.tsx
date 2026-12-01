@@ -7,6 +7,7 @@ import {
   useRef,
   type AnchorHTMLAttributes,
   type HTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -17,6 +18,7 @@ import {
   Kbd as HeroKbd,
   Label,
   SearchField,
+  Separator,
   Tabs as HeroTabs,
   ToggleButton,
   ToggleButtonGroup,
@@ -678,12 +680,15 @@ export type SortDir = "asc" | "desc";
 /** A sortable column header. */
 export function SortTh({
   label,
+  icon: LabelIcon,
   active,
   dir,
   onSort,
   className = "",
 }: {
   label: string;
+  /** Shown in place of the label (which stays its name for screen readers and its tooltip), for a narrow column. */
+  icon?: LucideIcon;
   active: boolean;
   dir: SortDir;
   onSort: () => void;
@@ -692,8 +697,14 @@ export function SortTh({
   const Icon = dir === "asc" ? ArrowUp : ArrowDown;
   return (
     <th scope="col" aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"} className={`${TH} ${className}`}>
-      <button type="button" onClick={onSort} className={`group/sort inline-flex items-center gap-1 hover:text-fg ${active ? "text-fg" : ""}`}>
-        {label}
+      <button
+        type="button"
+        onClick={onSort}
+        aria-label={LabelIcon ? label : undefined}
+        title={LabelIcon ? `Sort by ${label.toLowerCase()}` : undefined}
+        className={`group/sort inline-flex items-center gap-1 hover:text-fg ${active ? "text-fg" : ""}`}
+      >
+        {LabelIcon ? <LabelIcon aria-hidden size={15} strokeWidth={2} /> : label}
         <Icon aria-hidden size={13} strokeWidth={2.25} className={active ? "opacity-100" : "opacity-0 group-hover/sort:opacity-50"} />
       </button>
     </th>
@@ -713,6 +724,58 @@ export interface MenuItem {
   checked?: boolean;
 }
 
+/** A menu's line: an action, or null for a divider. */
+export type MenuLine = MenuItem | null;
+
+/** The lines with no divider first, last or twice in a row. */
+export function tidyMenu(lines: MenuLine[]): MenuLine[] {
+  const out: MenuLine[] = [];
+  for (const line of lines) if (line !== null || (out.length > 0 && out[out.length - 1] !== null)) out.push(line);
+  while (out.length > 0 && out[out.length - 1] === null) out.pop();
+  return out;
+}
+
+/**
+ * The list inside a menu, shared by ⋮ menus and right-click menus so they
+ * look and behave the same. Items are keyed by label, so labels must be
+ * unique within a menu.
+ */
+export function MenuList({ label, items }: { label: string; items: MenuLine[] }) {
+  const lines = tidyMenu(items);
+  const actions = lines.filter((it): it is MenuItem => it !== null);
+  // A pick-one menu (some item has `checked`) shows ticks and is announced as radio items.
+  const pickOne = actions.some((it) => it.checked !== undefined);
+  return (
+    <Dropdown.Menu
+      aria-label={label}
+      disabledKeys={actions.filter((it) => it.disabled).map((it) => it.label)}
+      selectionMode={pickOne ? "single" : "none"}
+      selectedKeys={actions.filter((it) => it.checked).map((it) => it.label)}
+      onAction={(key) => actions.find((it) => it.label === key)?.onSelect?.()}
+    >
+      {lines.map((it, i) => {
+        if (it === null) return <Separator key={`divider-${i}`} className="my-1" />;
+        const Icon = it.icon;
+        return (
+          <Dropdown.Item
+            key={it.label}
+            id={it.label}
+            textValue={it.label}
+            variant={it.danger ? "danger" : "default"}
+            href={it.href}
+            target={it.href ? "_blank" : undefined}
+            rel={it.href ? "noopener noreferrer" : undefined}
+          >
+            {Icon && <Icon aria-hidden size={16} strokeWidth={2} className={it.danger ? "text-bad" : "text-fg-2"} />}
+            <Label>{it.label}</Label>
+            {pickOne && <Dropdown.ItemIndicator />}
+          </Dropdown.Item>
+        );
+      })}
+    </Dropdown.Menu>
+  );
+}
+
 /**
  * A button that opens a list of actions: a HeroUI Dropdown. The list is a
  * popover (a scrolling table can't clip it) with arrow-key navigation and
@@ -729,47 +792,90 @@ export function Menu({
   label: string;
   icon?: LucideIcon;
   text?: ReactNode;
-  items: MenuItem[];
+  items: MenuLine[];
   variant?: Variant;
   size?: Size;
 }) {
-  // A pick-one menu (some item has `checked`) shows ticks and is announced as radio items.
-  const pickOne = items.some((it) => it.checked !== undefined);
   return (
     <Dropdown>
-      {/* Items are keyed by label, so labels must be unique within a menu. */}
       <Button variant={variant} size={size} icon={icon} aria-label={text ? undefined : label} title={label}>
         {text}
       </Button>
       <Dropdown.Popover placement="bottom end" className="min-w-52">
-        <Dropdown.Menu
-          aria-label={label}
-          disabledKeys={items.filter((it) => it.disabled).map((it) => it.label)}
-          selectionMode={pickOne ? "single" : "none"}
-          selectedKeys={items.filter((it) => it.checked).map((it) => it.label)}
-          onAction={(key) => items.find((it) => it.label === key)?.onSelect?.()}
-        >
-          {items.map((it) => {
-            const Icon = it.icon;
-            return (
-              <Dropdown.Item
-                key={it.label}
-                id={it.label}
-                textValue={it.label}
-                variant={it.danger ? "danger" : "default"}
-                href={it.href}
-                target={it.href ? "_blank" : undefined}
-                rel={it.href ? "noopener noreferrer" : undefined}
-              >
-                {Icon && <Icon aria-hidden size={16} strokeWidth={2} className={it.danger ? "text-bad" : "text-fg-2"} />}
-                <Label>{it.label}</Label>
-                {pickOne && <Dropdown.ItemIndicator />}
-              </Dropdown.Item>
-            );
-          })}
-        </Dropdown.Menu>
+        <MenuList label={label} items={items} />
       </Dropdown.Popover>
     </Dropdown>
+  );
+}
+
+// ---- Dialogs ----
+
+/**
+ * A modal dialog: dims the page, closes on Esc or a click outside it, and keeps
+ * Tab inside. Focus moves to the dialog itself unless the caller moves it in
+ * (to its close button, say); the caller puts it back on close.
+ */
+export function Dialog({
+  labelledBy,
+  describedBy,
+  onClose,
+  className = "",
+  children,
+}: {
+  /** Id of the dialog's title. */
+  labelledBy: string;
+  describedBy?: string;
+  onClose: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDivElement>(null);
+
+  // Runs before the caller's effects, so a caller that focuses something inside wins.
+  useEffect(() => {
+    if (!dialog.current?.contains(document.activeElement)) dialog.current?.focus();
+  }, []);
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+    if (e.key !== "Tab" || !dialog.current) return;
+    // Disabled buttons can't take focus, so they don't count as the first or last stop.
+    const focusable = dialog.current.querySelectorAll<HTMLElement>("button:not(:disabled), [href], [tabindex]:not([tabindex='-1'])");
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
+  return (
+    <div
+      className="no-drag fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-3 pt-[8vh] sm:p-6 sm:pt-[10vh]"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        className={`flex max-h-[76vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg bg-surface shadow-pop outline-none motion-safe:animate-dialog-in ${className}`}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
