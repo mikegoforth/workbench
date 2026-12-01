@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Circle, CircleCheck, CircleX, LoaderCircle, RefreshCw, type LucideIcon } from "lucide-react";
+import { Circle, CircleCheck, CircleX, LoaderCircle, type LucideIcon } from "lucide-react";
 import { timeAgo } from "@/lib/format";
 import type { CheckState, GitHubStatus } from "@/lib/types";
-import { Badge, Button, Panel } from "./ui";
+import { Badge, Panel } from "./ui";
+import { useRefresh } from "./useRefresh";
 
 function checkTone(state: CheckState | null): { Icon: LucideIcon; tone: string; word: string } {
   if (state === "SUCCESS") return { Icon: CircleCheck, tone: "text-ok", word: "Passing" };
@@ -58,6 +59,8 @@ export default function GitHubPanel({ projectName, className = "" }: { projectNa
       setRefreshing(false);
     }
   };
+  // The top bar's refresh asks GitHub again.
+  useRefresh(() => void refresh());
 
   const repoUrl = data ? `https://github.com/${data.repo}` : null;
   const ci = data?.ci;
@@ -69,8 +72,7 @@ export default function GitHubPanel({ projectName, className = "" }: { projectNa
       <Panel
         id="github-heading"
         title="GitHub"
-        description={data ? `${data.repo} · updated ${timeAgo(data.fetchedAt)}` : undefined}
-        actions={<Button size="sm" icon={RefreshCw} spin={refreshing} onClick={refresh} disabled={refreshing} aria-label="Refresh from GitHub" title="Refresh" />}
+        description={data ? `${data.repo} · ${refreshing ? "refreshing…" : `updated ${timeAgo(data.fetchedAt)}`}` : undefined}
       >
         {error ? (
           <p className="text-[13px] text-fg-2">{error}</p>

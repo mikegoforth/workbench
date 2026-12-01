@@ -1,17 +1,20 @@
 "use client";
 
-import { LoaderCircle, Square } from "lucide-react";
+import { History, LoaderCircle, Play, Square } from "lucide-react";
 import { leftRunning } from "@/lib/attention";
 import { ageShort, timeAgo } from "@/lib/format";
 import type { ComposeStack, RecentProject } from "@/lib/types";
 import { serviceState } from "./Docker";
-import DoNext from "./DoNext";
-import { usePorts } from "./usePorts";
+import AlertsTile from "./AlertsTile";
+import { Tile, TileGrid } from "./tiles";
+import PullRequestsTile from "./PullRequestsTile";
+import type { PullRequestsState } from "./PullRequestsView";
 import { Button, PageBody, Panel, StatusDot, StatusIcon, TextButton } from "./ui";
 import type { Ctx, Item } from "./model";
 import { Serving, useServer } from "./ServersView";
 import { usePreferences } from "./usePreferences";
 import WorkCalendar from "./WorkCalendar";
+import CleanupTile from "./CleanupTile";
 
 const TODOS_SHOWN = 5;
 
@@ -54,7 +57,7 @@ function UpContainers({ stacks }: { stacks: ComposeStack[] }) {
   );
 }
 
-function ServerLine({ item, ctx }: { item: Item; ctx: Ctx }) {
+function ServerLine({ item, ctx, className = "px-5 py-2.5" }: { item: Item; ctx: Ctx; className?: string }) {
   const { dev, stop, busy } = useServer(item.project.name, ctx.actions.activity);
   // When it came up: the dev process, else its oldest running container.
   const since =
@@ -67,7 +70,7 @@ function ServerLine({ item, ctx }: { item: Item; ctx: Ctx }) {
   // The containers carry their own ports; the right side is for the dev server's address (or "Checking…").
   const serving = !hasUp || !!dev?.url || dev?.task === "install";
   return (
-    <li className="px-5 py-2.5">
+    <li className={className}>
       <div className="flex items-start gap-3 leading-5">
         <span className="flex h-5 shrink-0 items-center">
           <StatusIcon status={item.status} size={16} />
@@ -95,12 +98,14 @@ function ServerLine({ item, ctx }: { item: Item; ctx: Ctx }) {
 }
 
 /**
- * The Dashboard: what needs you, then what's running and your open todos, in
- * one column; on the far right (below, on narrow windows), the calendar of work
- * done unless it's turned off in Preferences. Running and todos only show when
- * there's something in them; counts and settings live in the sidebar and top bar.
+ * The Dashboard: tiles on one grid (tiles.tsx), then your open todos. First
+ * what's going on now: three counters (Alerts, Pull requests, Cleanup) and
+ * what's running (3:1); then your work: the calendar (4:2, unless it's off in
+ * Preferences) beside the projects you opened last (2:2). Open todos only show
+ * when there are some.
  */
-const RECENT_SHOWN = 5;
+/** As many as Workbench keeps; the tile scrolls if they don't fit. */
+const RECENT_SHOWN = 10;
 
 export default function DashboardView({
   ctx,
@@ -108,6 +113,7 @@ export default function DashboardView({
   attention,
   servers,
   recent,
+  prs,
 }: {
   ctx: Ctx;
   visible: Item[];
@@ -115,6 +121,7 @@ export default function DashboardView({
   servers: Item[];
   /** Projects opened in Workbench, most recent first. */
   recent: RecentProject[];
+  prs: PullRequestsState;
 }) {
   const { actions: a } = ctx;
   // The last few opened that still exist (a folder can go, or leave the project folders).
@@ -122,8 +129,6 @@ export default function DashboardView({
     .map((r) => ({ at: r.at, item: ctx.items.find((i) => i.project.name === r.name) }))
     .filter((r): r is { at: string; item: Item } => !!r.item)
     .slice(0, RECENT_SHOWN);
-  const open = attention.filter((i) => !i.state.parked);
-  const ports = usePorts();
   const todos = visible.flatMap(({ project: p }) => (p.todos ?? []).filter((t) => !t.done).map((t) => ({ todo: t, project: p.name })));
   const calendar = usePreferences()?.preferences.calendar ?? "work";
 
@@ -131,71 +136,80 @@ export default function DashboardView({
     <>
       {/* No title bar: the cards lead. The heading stays for screen readers. */}
       <h1 className="sr-only">Dashboard</h1>
-      <PageBody>
-        <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
-          <div className="flex min-w-0 max-w-3xl flex-1 flex-col gap-6">
-            <DoNext ctx={ctx} items={open} ports={ports} />
-
-            {servers.length > 0 && (
-              <Panel id="dash-servers" title="Running" bodyClassName="">
-                <ul className="divide-y divide-line">
-                  {servers.map((item) => (
-                    <ServerLine key={item.project.name} item={item} ctx={ctx} />
-                  ))}
-                </ul>
-              </Panel>
+      <PageBody className="space-y-6">
+        {/*
+          Two bands that fill the grid exactly. Right now: three counters and what's running
+          (6 across: 1+1+1+3; 4 across: 1+1+2, then Running the full row). Your work: the
+          calendar beside the projects you opened last (4+2). Every tile keeps its place,
+          empty or not, so nothing shifts when something starts or stops.
+        */}
+        <TileGrid label="At a glance">
+          <AlertsTile items={attention} counting={!ctx.scannedAt} onOpen={() => a.go("attention")} />
+          <PullRequestsTile prs={prs} onOpen={() => a.go("pulls")} />
+          <CleanupTile ctx={ctx} recent={recent} />
+          <Tile
+            span="col-span-2 @lg:col-span-4 @5xl:col-span-3"
+            icon={Play}
+            title="Running"
+            tone={servers.length > 0 ? "ok" : "neutral"}
+            action={servers.length > 0 ? <span className="text-[12.5px] text-fg-3 tabular-nums">{servers.length}</span> : undefined}
+          >
+            {servers.length > 0 ? (
+              <ul className="-mx-4 mt-3 min-h-0 flex-1 divide-y divide-line overflow-y-auto border-t border-line">
+                {servers.map((item) => (
+                  <ServerLine key={item.project.name} item={item} ctx={ctx} className="px-4 py-2" />
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-auto text-[12.5px] text-fg-3">Nothing running. Start a project&apos;s dev environment and it shows up here.</p>
             )}
-
-            {todos.length > 0 && (
-              <Panel id="dash-todos" title="Open todos" bodyClassName="">
-                <ul className="divide-y divide-line">
-                  {todos.slice(0, TODOS_SHOWN).map(({ todo, project }) => (
-                    <li key={todo.id} className="flex items-center gap-3 px-5 py-2.5">
-                      <input
-                        type="checkbox"
-                        checked={false}
-                        onChange={() => a.toggleTodo(project, todo.id)}
-                        aria-label={`Mark "${todo.text}" done`}
-                        className="size-4 shrink-0 accent-brand"
-                      />
-                      <span className="min-w-0 flex-1 truncate text-[13.5px] text-fg">{todo.text}</span>
-                      <span className="shrink-0 text-[12.5px]">
-                        <ProjectLink name={project} onOpen={a.open} />
-                      </span>
-                    </li>
-                  ))}
-                  {todos.length > TODOS_SHOWN && (
-                    <li className="px-5 py-2.5">
-                      <TextButton onClick={() => a.go("todos")}>{todos.length - TODOS_SHOWN} more in Todos</TextButton>
-                    </li>
-                  )}
-                </ul>
-              </Panel>
+          </Tile>
+          {calendar === "work" && <WorkCalendar ctx={ctx} />}
+          <Tile w={2} h={2} icon={History} title="Recently opened">
+            {recentItems.length > 0 ? (
+              <ul className="-mx-4 mt-3 min-h-0 flex-1 divide-y divide-line overflow-y-auto border-t border-line">
+                {recentItems.map(({ at, item }) => (
+                  <li key={item.project.name} className="flex items-center gap-3 px-4 py-2">
+                    <StatusIcon status={item.status} size={16} />
+                    <span className="min-w-0 flex-1 text-[13.5px]">
+                      <ProjectLink name={item.project.name} onOpen={a.open} />
+                    </span>
+                    <span className="shrink-0 text-[12px] text-fg-3 tabular-nums">{timeAgo(at)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-auto text-[12.5px] text-fg-3">Projects you open show up here.</p>
             )}
-          </div>
+          </Tile>
+        </TileGrid>
 
-          {/* The right column: the calendar (unless it's off in Preferences), then the projects you opened last. */}
-          {(calendar === "work" || recentItems.length > 0) && (
-            <aside aria-label="Calendar and recent projects" className="flex max-w-3xl min-w-0 flex-col gap-6 xl:w-80 xl:max-w-none xl:shrink-0">
-              {calendar === "work" && <WorkCalendar ctx={ctx} />}
-              {recentItems.length > 0 && (
-                <Panel id="dash-recent" title="Recently opened" bodyClassName="">
-                  <ul className="divide-y divide-line">
-                    {recentItems.map(({ at, item }) => (
-                      <li key={item.project.name} className="flex items-center gap-3 px-5 py-2.5">
-                        <StatusIcon status={item.status} size={16} />
-                        <span className="min-w-0 flex-1 text-[13.5px]">
-                          <ProjectLink name={item.project.name} onOpen={a.open} />
-                        </span>
-                        <span className="shrink-0 text-[12px] text-fg-3 tabular-nums">{timeAgo(at)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </Panel>
+        {todos.length > 0 && (
+          <Panel id="dash-todos" title="Open todos" bodyClassName="">
+            <ul className="divide-y divide-line">
+              {todos.slice(0, TODOS_SHOWN).map(({ todo, project }) => (
+                <li key={todo.id} className="flex items-center gap-3 px-5 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={false}
+                    onChange={() => a.toggleTodo(project, todo.id)}
+                    aria-label={`Mark "${todo.text}" done`}
+                    className="size-4 shrink-0 accent-brand"
+                  />
+                  <span className="min-w-0 flex-1 truncate text-[13.5px] text-fg">{todo.text}</span>
+                  <span className="shrink-0 text-[12.5px]">
+                    <ProjectLink name={project} onOpen={a.open} />
+                  </span>
+                </li>
+              ))}
+              {todos.length > TODOS_SHOWN && (
+                <li className="px-5 py-2.5">
+                  <TextButton onClick={() => a.go("todos")}>{todos.length - TODOS_SHOWN} more in Todos</TextButton>
+                </li>
               )}
-            </aside>
-          )}
-        </div>
+            </ul>
+          </Panel>
+        )}
       </PageBody>
     </>
   );

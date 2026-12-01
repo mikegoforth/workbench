@@ -2,7 +2,7 @@ import type { SortDir } from "./ui";
 import type { Item } from "./model";
 import { changedCount, openTodoCount } from "@/lib/status";
 
-export type ChipId = "changes" | "todos" | "behind" | "unpushed" | "failing";
+export type ChipId = "mine" | "changes" | "todos" | "behind" | "unpushed" | "failing";
 export type SortKey = "status" | "name" | "changes" | "updated";
 export interface Sort {
   key: SortKey;
@@ -10,6 +10,7 @@ export interface Sort {
 }
 
 export const CHIPS: { id: ChipId; label: string; test: (i: Item) => boolean }[] = [
+  { id: "mine", label: "Mine", test: (i) => !!i.project.authors?.some((a) => a.me) },
   { id: "changes", label: "Uncommitted changes", test: (i) => changedCount(i.project) > 0 },
   { id: "behind", label: "Behind remote", test: (i) => (i.project.aheadBehind?.behind ?? 0) > 0 },
   { id: "unpushed", label: "Unpushed", test: (i) => (i.project.aheadBehind?.ahead ?? 0) > 0 },
@@ -24,7 +25,7 @@ export function matchesQuery(i: Item, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const p = i.project;
-  return [p.name, p.branch, p.lastCommitMessage, p.notes, i.status.label].some((s) => s?.toLowerCase().includes(q));
+  return [p.name, p.branch, p.lastCommitMessage, p.notes, i.status.label, ...(p.authors ?? []).flatMap((a) => [a.name, a.email])].some((s) => s?.toLowerCase().includes(q));
 }
 
 const time = (i: Item) => (i.project.lastCommitDate ? Date.parse(i.project.lastCommitDate) : 0);
@@ -51,9 +52,15 @@ export function compareItems(a: Item, b: Item, sort: Sort): number {
   return time(b) - time(a);
 }
 
-export function queryRows(items: Item[], hidden: boolean, query: string, chips: Set<ChipId>, sort: Sort): Item[] {
+/** An author, as the Author filter names them: their email, lowercased (their name when there's no email). */
+export const authorKey = (a: { name: string; email: string }) => (a.email || a.name).toLowerCase();
+
+/** Whether `author` (an authorKey) has committed to the project lately; any project when null. */
+export const byAuthor = (i: Item, author: string | null) => author === null || !!i.project.authors?.some((a) => authorKey(a) === author);
+
+export function queryRows(items: Item[], hidden: boolean, query: string, chips: Set<ChipId>, sort: Sort, author: string | null = null): Item[] {
   const tests = CHIPS.filter((c) => chips.has(c.id));
   return items
-    .filter((i) => inList(i, hidden) && matchesQuery(i, query) && tests.every((c) => c.test(i)))
+    .filter((i) => inList(i, hidden) && matchesQuery(i, query) && byAuthor(i, author) && tests.every((c) => c.test(i)))
     .sort((a, b) => compareItems(a, b, sort));
 }

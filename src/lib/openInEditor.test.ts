@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openInEditor, openInTerminal } from "./openInEditor";
+import { openFolder, openInEditor, openInTerminal } from "./openInEditor";
 
 // The browser side of "Open in <editor> / Terminal": it only POSTs to /api/open,
 // so fetch is stubbed and no app is ever launched.
@@ -59,5 +59,19 @@ describe("openInTerminal", () => {
     stubFetch({ ok: false, json: () => Promise.resolve(null) });
     await expect(openInTerminal("alpha")).rejects.toThrow("Couldn't open Terminal");
     await expect(openInTerminal("alpha", "iTerm2")).rejects.toThrow("Couldn't open iTerm2");
+  });
+});
+
+describe("openFolder", () => {
+  it("asks for the file manager", async () => {
+    const fetchMock = stubFetch({ ok: true });
+    await openFolder("alpha");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ projectName: "alpha", app: "folder" });
+  });
+
+  it("throws with a message naming the app", async () => {
+    stubFetch({ ok: false, json: () => Promise.resolve(null) });
+    await expect(openFolder("alpha")).rejects.toThrow("Couldn't open Finder");
+    await expect(openFolder("alpha", "File Explorer")).rejects.toThrow("Couldn't open File Explorer");
   });
 });

@@ -718,3 +718,76 @@ describe("POST /api/open in the terminal chosen in Preferences", () => {
     });
   });
 });
+
+describe("POST /api/open in the file manager", () => {
+  const opts = () => child.spawn.mock.calls[0][2] as Record<string, unknown> & { env: NodeJS.ProcessEnv };
+
+  it("opens the folder in Finder on macOS, whatever editor or file was asked for", async () => {
+    const res = await POST(post({ projectName: "alpha", app: "folder", file: "src/index.ts" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    expect(commands()).toEqual([["open", ["-a", "Finder", alpha]]]);
+    expect(child.spawn).not.toHaveBeenCalled();
+  });
+
+  it("only opens folders inside the projects folder", async () => {
+    for (const projectName of ["../outside.txt", ".hidden", "missing", alpha]) {
+      const res = await POST(post({ projectName, app: "folder" }));
+      expect(res.status).toBe(404);
+    }
+    expect(child.execFile).not.toHaveBeenCalled();
+  });
+
+  it("reports Finder failing", async () => {
+    child.outcome.mockImplementation(() => new Error("not allowed"));
+    const res = await POST(post({ projectName: "alpha", app: "folder" }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Couldn't open Finder: not allowed" });
+  });
+
+  it("uses xdg-open on Linux, started in the folder and let go", async () => {
+    setPlatform("linux");
+    const xdgOpen = install(bin, "xdg-open");
+    const res = await POST(post({ projectName: "alpha", app: "folder" }));
+    expect(res.status).toBe(200);
+    expect(spawned()).toEqual([[xdgOpen, [alpha]]]);
+    expect(opts()).toMatchObject({ cwd: alpha, detached: true, stdio: "ignore" });
+    expect(opts().env).not.toHaveProperty("WORKBENCH_PROJECTS_DIR");
+    expect(child.state.unref).toHaveBeenCalled();
+  });
+
+  it("says so on Linux without xdg-open", async () => {
+    setPlatform("linux");
+    const res = await POST(post({ projectName: "alpha", app: "folder" }));
+    expect(res.status).toBe(501);
+    expect((await res.json()).error).toMatch(/xdg-open wasn't found/);
+    expect(child.spawn).not.toHaveBeenCalled();
+  });
+
+  it("starts File Explorer in the folder on Windows, with the path never on its command line", async () => {
+    setPlatform("win32");
+    vi.stubEnv("SystemRoot", "Q:\\Windows");
+    const res = await POST(post({ projectName: "alpha", app: "folder" }));
+    expect(res.status).toBe(200);
+    expect(spawned()).toEqual([["Q:\\Windows\\explorer.exe", ["."]]]);
+    expect(opts()).toMatchObject({ cwd: alpha, detached: true });
+    expect(opts()).not.toHaveProperty("windowsVerbatimArguments");
+  });
+
+  it("reports File Explorer failing to start", async () => {
+    setPlatform("win32");
+    child.state.spawnError = new Error("spawn EPERM");
+    const res = await POST(post({ projectName: "alpha", app: "folder" }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Couldn't open File Explorer: spawn EPERM" });
+  });
+
+  it("501s on other systems", async () => {
+    setPlatform("freebsd");
+    const res = await POST(post({ projectName: "alpha", app: "folder" }));
+    expect(res.status).toBe(501);
+    expect(await res.json()).toEqual({ error: "Opening folders only works on macOS, Linux and Windows" });
+    expect(child.execFile).not.toHaveBeenCalled();
+    expect(child.spawn).not.toHaveBeenCalled();
+  });
+});

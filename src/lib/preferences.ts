@@ -189,5 +189,10 @@ export function terminalButtonLabel(id: TerminalId): string {
   return id === "terminal" || id === "auto" || id === "wt" || id === "cmd" ? "Terminal" : terminalLabel(id);
 }
 
+/** What each system calls the app that shows folders, for "Open in Finder". */
+export function fileManagerLabel(os: Platform): string {
+  return os === "windows" ? "File Explorer" : os === "linux" ? "Files" : "Finder";
+}
+
 /** Milliseconds between background rescans, or null for manual only. */
 export const rescanMs = (id: RescanId): number | null => RESCAN_INTERVALS.find((r) => r.id === id)!.ms;

@@ -23,3 +23,8 @@ export function openInEditor(projectName: string, file?: string, label = "the ed
 export function openInTerminal(projectName: string, label = "Terminal"): Promise<void> {
   return open({ projectName, app: "terminal" }, `Couldn't open ${label}`);
 }
+
+/** Ask the server to open the project's folder in Finder (File Explorer, or the Linux file manager); `label` names that app. */
+export function openFolder(projectName: string, label = "Finder"): Promise<void> {
+  return open({ projectName, app: "folder" }, `Couldn't open ${label}`);
+}

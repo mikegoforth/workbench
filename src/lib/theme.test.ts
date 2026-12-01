@@ -5,8 +5,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function fakeBrowser({ stored, dark, storageThrows = false }: { stored?: string | null; dark: boolean; storageThrows?: boolean }) {
+function fakeBrowser({
+  stored,
+  dark,
+  storageThrows = false,
+  desktop,
+}: {
+  stored?: string | null;
+  dark: boolean;
+  storageThrows?: boolean;
+  /** window.workbench.platform, as the desktop app's preload script sets it. */
+  desktop?: unknown;
+}) {
   const dataset: Record<string, string> = {};
+  vi.stubGlobal("window", desktop === undefined ? {} : { workbench: { platform: desktop } });
   vi.stubGlobal("document", { documentElement: { dataset } });
   vi.stubGlobal("matchMedia", () => ({ matches: dark }));
   vi.stubGlobal("localStorage", {
@@ -106,5 +118,17 @@ describe("themeInitScript", () => {
     const dataset = fakeBrowser({ dark: true, storageThrows: true });
     run();
     expect(dataset).toEqual({ theme: "dark", mode: "dark" });
+  });
+
+  it.each(["darwin", "win32", "linux"])("marks the desktop app on %s, so the top bar becomes the title bar", (platform) => {
+    const dataset = fakeBrowser({ stored: "light", dark: false, desktop: platform });
+    run();
+    expect(dataset).toEqual({ theme: "light", mode: "light", desktop: platform });
+  });
+
+  it.each(["freebsd", 42, null])("ignores a platform it doesn't know: %j", (platform) => {
+    const dataset = fakeBrowser({ stored: "light", dark: false, desktop: platform });
+    run();
+    expect(dataset).not.toHaveProperty("desktop");
   });
 });

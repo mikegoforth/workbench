@@ -50,3 +50,38 @@ describe("the icon", () => {
     ]);
   });
 });
+
+describe("the menu's live parts", () => {
+  const state = { alerts: 3, running: ["api", "web"], openAtLogin: false };
+
+  it("leads with the Alerts count and the running projects, each to open or stop", () => {
+    const items = trayMenu(idle, state);
+    expect(labels(items).slice(0, 6)).toEqual(["Open Workbench", "3 Alerts…", "-", "Running (2)", "api", "web"]);
+    expect(items[1]).toMatchObject({ action: "alerts" });
+    expect(items[3]).toMatchObject({ enabled: false });
+    expect(items[4]).toEqual({
+      label: "api",
+      submenu: [
+        { label: "Open", action: "open-project", project: "api" },
+        { label: "Stop", action: "stop-project", project: "api" },
+      ],
+    });
+  });
+
+  it("says one alert, and nothing about alerts or running when there are none", () => {
+    expect(labels(trayMenu(idle, { ...state, alerts: 1 }))).toContain("1 Alert…");
+    const quiet = labels(trayMenu(idle, { alerts: 0, running: [], openAtLogin: null }));
+    expect(quiet.some((l) => /Alert|Running/.test(l))).toBe(false);
+  });
+
+  it("has Open at Login as a checkbox where the OS allows it, just above Quit", () => {
+    const items = trayMenu(idle, { ...state, openAtLogin: true });
+    expect(items.at(-2)).toEqual({ label: "Open at Login", action: "login", checked: true });
+    expect(labels(trayMenu(idle, { ...state, openAtLogin: null }))).not.toContain("Open at Login");
+  });
+
+  it("counts alerts in the tooltip", () => {
+    expect(trayTooltip(idle, 2)).toBe("Workbench: 2 alerts");
+    expect(trayTooltip(ready, 2)).toBe("Workbench: 1.1.0 is ready to install");
+  });
+});

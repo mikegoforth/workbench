@@ -1,6 +1,9 @@
 "use client";
 
 import {
+  Activity,
+  Archive,
+  BrushCleaning,
   Container,
   PanelLeftClose,
   PanelLeftOpen,
@@ -10,7 +13,6 @@ import {
   GitPullRequest,
   ListTodo,
   ShieldCheck,
-  TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 import type { Tone } from "@/lib/status";
@@ -69,11 +71,18 @@ export default function SideNav({
     {
       title: "Operations",
       items: [
-        { view: "attention", icon: TriangleAlert, count: counts.attention, tone: "warn" },
         { view: "ci", icon: ShieldCheck, count: ciCount, tone: "bad" },
         { view: "pulls", icon: GitPullRequest, count: reviewCount, tone: "warn" },
         { view: "activity", icon: GitCommitHorizontal },
         { view: "todos", icon: ListTodo, count: counts.todos, tone: "info" },
+      ],
+    },
+    {
+      title: "Utilities",
+      items: [
+        { view: "cleanup", icon: BrushCleaning },
+        { view: "archived", icon: Archive },
+        { view: "status", icon: Activity },
       ],
     },
     // Settings (preferences, projects folder, hidden projects, setup) live in the top bar's account menu.
@@ -111,7 +120,7 @@ export default function SideNav({
                         <>
                           <span className="sr-only">{label}</span>
                           {!!it.count && !counting && it.tone && (
-                            <span aria-hidden className={`absolute top-1.5 right-2 size-2 rounded-full ${it.tone === "ok" ? "bg-ok-dot" : it.tone === "warn" ? "bg-warn-dot" : "bg-brand"}`} />
+                            <span aria-hidden className={`absolute top-1.5 right-2 size-2 rounded-full ${it.tone === "ok" ? "bg-ok-dot" : it.tone === "warn" ? "bg-warn-dot" : it.tone === "bad" ? "bg-bad-dot" : "bg-brand"}`} />
                           )}
                         </>
                       ) : (
