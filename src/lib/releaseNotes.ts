@@ -43,11 +43,13 @@ export function releaseUrl(version: string): string {
 export const RELEASES: Release[] = [
   {
     version: "1.1.0",
+    date: "2026-12-02",
     highlights: [
+      { title: "Cleanup and Archive", text: "Free up space after a quick review, and archive projects you're done with." },
+      { title: "Status page", text: "See at a glance whether GitHub, Docker and Git are working for you." },
+      { title: "A more native desktop app", text: "Right-click menus, keyboard shortcuts and the window's own title bar." },
       { title: "Update notifications", text: "See what's new in each update, and install it with one click." },
-      { title: "Menu bar access", text: "Open Workbench, Preferences, backups and updates from the menu bar." },
       { title: "Backup and restore", text: "Save your settings, notes and todos to a file, and restore them anytime." },
-      { title: "Node.js optional", text: "Workbench no longer needs Node.js on macOS and Linux, except for JavaScript projects." },
     ],
     changes: [
       {
