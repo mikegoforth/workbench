@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
   try {
     if (action === "rebase") {
       const result = await rebaseOnUpstream(dir);
-      return NextResponse.json({ ...result, project: await scanProject(projectName) });
+      return NextResponse.json({ ...result, project: await scanProject(projectName, undefined, dir) });
     }
     const output =
       action === "fetch"
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
           : action === "push"
             ? await pushBranch(dir)
             : await undoRebase(dir, before as string, after as string);
-    return NextResponse.json({ output, project: await scanProject(projectName) });
+    return NextResponse.json({ output, project: await scanProject(projectName, undefined, dir) });
   } catch (error) {
     const status = error instanceof GitError ? 409 : 500;
     return NextResponse.json({ error: (error as Error).message }, { status });
